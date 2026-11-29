@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.Lift;
 import org.firstinspires.ftc.teamcode.Subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.Subsystems.PushbackRamp;
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
+import org.firstinspires.ftc.teamcode.Subsystems.TurretPair;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -35,6 +36,7 @@ public class Tele extends OpMode {
     private PushbackRamp pushbackRamp;
     private FlywheelPollen pollenWheel;
     private FlywheelNectar nectarWheel;
+    private TurretPair turrets;
     private boolean intakeEnabled;
     private boolean intakeReversed;
     private boolean flywheelEnabled;
@@ -73,6 +75,7 @@ public class Tele extends OpMode {
         driveAlliance = handoff.alliance;
         Pose startPose = handoff.pose;
         follower.setPose(startPose != null ? startPose : Pose.zero());
+        turrets = new TurretPair(hardwareMap, driveAlliance);
         limelight = new Limelight(hardwareMap, new Limelight.Config(), handoff.alliance);
         limelight.start();
     }
@@ -81,6 +84,7 @@ public class Tele extends OpMode {
     public void init_loop() {
         updateLeds();
         follower.update();
+        turrets.update(follower.pose());
         limelight.update();
         lift.update();
         addControlTelemetry();
@@ -111,6 +115,7 @@ public class Tele extends OpMode {
         stopAll();
         flywheelEnabled = true;
         updateFlywheels(getDistanceToTarget());
+        turrets.trackHive();
         updateLeds();
     }
 
@@ -228,6 +233,7 @@ public class Tele extends OpMode {
             intake.stop();
         }
 
+        turrets.update(follower.pose());
         double distance = getDistanceToTarget();
         updateFlywheels(distance);
         lift.update();
@@ -283,6 +289,7 @@ public class Tele extends OpMode {
         telemetry.addData("Pos: ", follower.pose());
         telemetry.addLine("GP1 Options: reset drive reference with robot facing your driver station");
         telemetry.addData("GP1 D-pad Up - Hold to aim", gamepad1.dpad_up ? "Held" : "Manual turn");
+        turrets.addTelemetry(telemetry);
         limelight.addTelemetry(telemetry);
     }
 
@@ -335,6 +342,9 @@ public class Tele extends OpMode {
         if (pollenWheel != null) {
             pollenWheel.stop();
             nectarWheel.stop();
+        }
+        if (turrets != null) {
+            turrets.stop();
         }
     }
 }

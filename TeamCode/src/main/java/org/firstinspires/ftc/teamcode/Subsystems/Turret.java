@@ -48,6 +48,9 @@ public final class Turret {
     public static Params NECTAR = new Params("Nectar", -4.51, 4.19);
     public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
 
+    public static final String NECTAR_ENCODER_PORT = "NectarServoE";
+    public static final String POLLEN_ENCODER_PORT = "PollenServoE";
+
     // Pedro field inches; hives pivot at y = 72.
     public static double hiveOffsetInches = 12.75;
     // Plan-view distance to the raised opening's area centroid, measured on the front
