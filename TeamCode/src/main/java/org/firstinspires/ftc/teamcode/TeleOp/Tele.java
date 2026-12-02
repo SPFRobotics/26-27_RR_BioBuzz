@@ -9,17 +9,15 @@ import org.firstinspires.ftc.teamcode.Subsystems.FlywheelNectar;
 import org.firstinspires.ftc.teamcode.Subsystems.FlywheelPollen;
 import org.firstinspires.ftc.teamcode.Subsystems.Intake;
 import org.firstinspires.ftc.teamcode.Subsystems.Lift;
-import org.firstinspires.ftc.teamcode.Subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.Subsystems.PushbackRamp;
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.Utilities.LedLights;
+import org.firstinspires.ftc.teamcode.Utilities.OdomAim;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "TeleOp", group = "TeleOp")
 public class Tele extends OpMode {
-    // Coordinates are in inches.
-    private static final Pose TARGET_POSE = new Pose(0, 0);
     private static final double PRECISION_DRIVE_SCALE = 0.35;
     private static final double PRECISION_TRIGGER_THRESHOLD = 0.1;
     private static final double REVERSE_PULSE_SECONDS = 0.1;
@@ -28,7 +26,7 @@ public class Tele extends OpMode {
     private Follower follower;
     private Intake intake;
     private LedLights leds;
-    private Limelight limelight;
+    private OdomAim odomAim;
     private Lift lift;
 
     private Transfer transfer;
@@ -73,15 +71,15 @@ public class Tele extends OpMode {
         driveAlliance = handoff.alliance;
         Pose startPose = handoff.pose;
         follower.setPose(startPose != null ? startPose : Pose.zero());
-        limelight = new Limelight(hardwareMap, new Limelight.Config(), handoff.alliance);
-        limelight.start();
+        odomAim = new OdomAim(follower::pose, new OdomAim.Config(), handoff.alliance);
+        odomAim.update();
     }
 
     @Override
     public void init_loop() {
         updateLeds();
         follower.update();
-        limelight.update();
+        odomAim.update();
         lift.update();
         addControlTelemetry();
         telemetry.update();
@@ -110,6 +108,7 @@ public class Tele extends OpMode {
         fieldCentricHeadingOffset = driveAlliance == AutoCache.Alliance.RED ? Math.PI : 0.0;
         stopAll();
         flywheelEnabled = true;
+        odomAim.update();
         updateFlywheels(getDistanceToTarget());
         updateLeds();
     }
@@ -133,11 +132,11 @@ public class Tele extends OpMode {
             strafe = -forward * Math.sin(heading) + strafe * Math.cos(heading);
             forward = robotForward;
         }
-        limelight.update();
+        odomAim.update();
         follower.manual(
                 forward,
                 strafe,
-                limelight.driveTurn(gamepad1.dpad_up, -gamepad1.right_stick_x, driveScale));
+                odomAim.driveTurn(gamepad1.right_bumper, -gamepad1.right_stick_x, driveScale));
         follower.update();
 
         boolean intakeButton = gamepad1.square;
@@ -154,7 +153,7 @@ public class Tele extends OpMode {
             reversePulseEndTime = now + REVERSE_PULSE_SECONDS;
             intake.setReverseSpeed(-0.5);
         }
-        boolean reverseRequested = gamepad1.right_bumper || now < reversePulseEndTime;
+        boolean reverseRequested = gamepad1.left_bumper || now < reversePulseEndTime;
 
         // Preserve the normal settings throughout reverse, including its release loop.
         if (!reverseRequested && !intakeReversed) {
@@ -260,30 +259,22 @@ public class Tele extends OpMode {
     }
 
     private void addControlTelemetry() {
-       // telemetry.addLine("Gamepad 1 - Driving and collection (RB/R1 hold; other buttons toggle)");
-        //telemetry.addData("Drive mode", fieldCentric ? "Field-centric" : "Robot-centric");
-       // telemetry.addData("GP1 Left stick", "Drive / strafe");
-       // telemetry.addData("GP1 Right stick left/right", "Turn");
-       // telemetry.addData("GP1 LT / L2 - Hold for precision driving",
-             //   gamepad1.left_trigger > PRECISION_TRIGGER_THRESHOLD ? "35% speed" : "Full speed");
-        telemetry.addData("GP1 Y / Triangle - Intake", intakeEnabled ? "On" : "Off");
-        telemetry.addLine("GP1 X / Square: reverse 300 ms; RB / R1: hold to reverse");
+        telemetry.addData("GP1 X / Square - Intake", intakeEnabled ? "On" : "Off");
+        telemetry.addLine("GP1 B / Circle: reverse 100 ms; LB / L1: hold to reverse");
         telemetry.addData("Reverse intake + transfer", intakeReversed ? "Reversing" : "Inactive");
-        telemetry.addData("Pushback ramp", pushbackRampDown ? "Down" : "Up");
+        telemetry.addData("GP1 A / Cross - Pushback ramp", pushbackRampDown ? "Down" : "Up");
 
-       // telemetry.addLine("Gamepad 2 - Scoring (buttons toggle)");
-        telemetry.addData("GP2 D-pad Up - Toggle flywheels", flywheelEnabled ? "On" : "Off");
-        //telemetry.addData("GP2 Y / Triangle - Transfer", intakeReversed ? "Reverse" : (transferEnabled ? "On" : "Off"));
+        telemetry.addData("GP2 D-pad Up - Flywheels", flywheelEnabled ? "On" : "Off");
         telemetry.addData("GP2 LB / L1 - Nectar gate", nectarGateClosed ? "Closed" : "Open");
         telemetry.addData("GP2 RB / R1 - Pollen gate", pollenGateClosed ? "Closed" : "Open");
-        telemetry.addData("GP2 Cross (X) / A - Lift target", liftTargetRaised ? "Up" : "Down");
+        telemetry.addData("GP2 A / Cross - Lift target", liftTargetRaised ? "Up" : "Down");
         telemetry.addData("Lift status", lift.getStatus());
         telemetry.addData("Lift encoder (V)", lift.getLastEncoderVoltage());
         telemetry.addData("Lift power", lift.getCommandedPower());
-        telemetry.addData("Pos: ", follower.pose());
-        telemetry.addLine("GP1 Options: reset drive reference with robot facing your driver station");
-        telemetry.addData("GP1 D-pad Up - Hold to aim", gamepad1.dpad_up ? "Held" : "Manual turn");
-        limelight.addTelemetry(telemetry);
+        telemetry.addData("Robot pose", follower.pose());
+        telemetry.addLine("GP1 Options - Reset drive reference (robot facing driver station)");
+        telemetry.addData("GP1 RB / R1 - Hold to aim", gamepad1.right_bumper ? "Held" : "Manual turn");
+        odomAim.addTelemetry(telemetry);
     }
 
     @Override
@@ -307,15 +298,14 @@ public class Tele extends OpMode {
                 follower.update();
             }
         } finally {
-            if (limelight != null) {
-                limelight.stop();
+            if (odomAim != null) {
+                odomAim.reset();
             }
         }
     }
+
     private double getDistanceToTarget() {
-        Pose robotPose = follower.pose();
-        return Math.hypot(TARGET_POSE.x() - robotPose.x(),
-                TARGET_POSE.y() - robotPose.y());
+        return odomAim.getResult().distanceInches;
     }
 
     private void stopAll() {

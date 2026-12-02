@@ -3,9 +3,7 @@ package org.firstinspires.ftc.teamcode.Auton;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
-import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.api.Paths;
@@ -18,8 +16,6 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.util.ElapsedTime;
-import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Subsystems.FlywheelNectar;
 import org.firstinspires.ftc.teamcode.Subsystems.FlywheelPollen;
@@ -45,9 +41,8 @@ public class Blue2TipConfirmed extends LinearOpMode {
     // Distance to either side of the flower intake pose, in robot-relative inches.
     public static double flowerStrafeInches = 1.5;
     public static double flowerStrafePower = 0.25;
-    public static double flowerRampLowerDelayMs = 750;
-    public static double rampSettleMs = 650;
     public static double returnRampRaiseDelayMs = 500;
+    public static double shootRampLowerDelayMs = 0;
 
     private Follower follower;
     private Intake intake;
@@ -161,7 +156,7 @@ public class Blue2TipConfirmed extends LinearOpMode {
     public Command autoRoutine() {
         return sequential(
                 instant(() -> follower.hold(start)),
-                shoot("Shoot 4 preload", preloadShootMs),
+                shoot("Shoot 4 preload", preloadShootMs, false),
                 step("Intake corner", () -> {
                     transfer.pollenBlock();
                     intake.intake();
@@ -173,31 +168,31 @@ public class Blue2TipConfirmed extends LinearOpMode {
                     startFlywheels();
                 }),
                 followToEnd(travelThroughHive()),
-                shoot("Shoot corner collection", cornerShootMs),
-                collectAndShootFlower("flower", runToFlower(), returnFromFlower()),
-                collectAndShootFlower("second flower", intakeFlower2(), returnFromFlower2()),
+                shoot("Shoot corner collection", cornerShootMs, true),
+                collectAndShootFlower("flower", runToFlower(), returnFromFlower(), true),
+                collectAndShootFlower("second flower", intakeFlower2(), returnFromFlower2(), false),
                 step("Park", this::stopMechanisms),
                 followToEnd(park()),
                 instant(() -> stage = "Complete")
         );
     }
 
-    private Command collectAndShootFlower(String flower, Path pickup, Path scoring) {
+    private Command collectAndShootFlower(String flower, Path pickup, Path scoring, boolean flowerNext) {
         return sequential(
-                step("Run to " + flower, intake::intake),
-                parallel(
-                        followToEnd(pickup),
-                        sequential(
-                                waitMs(flowerRampLowerDelayMs),
-                                instant(pushbackRamp::down),
-                                waitMs(rampSettleMs)
-                        )
-                ),
+                step("Run to " + flower, () -> {
+                    transfer.pollenBlock();
+                    intake.intake();
+                    pushbackRamp.down();
+                }),
+                followToEnd(pickup),
                 intakeAtFlower(flower),
-                step("Return from " + flower, this::startFlywheels),
+                step("Return from " + flower, () -> {
+                    transfer.pollenBlock();
+                    startFlywheels();
+                }),
                 returnToShootingSpot(scoring),
                 instant(intake::stop),
-                shoot("Shoot " + flower + " collection", flowerShootMs)
+                shoot("Shoot " + flower + " collection", flowerShootMs, flowerNext)
         );
     }
 
@@ -272,83 +267,51 @@ public class Blue2TipConfirmed extends LinearOpMode {
     }
 
     private Command step(String name, Runnable action) {
-        return instant(() -> {
-            stage = name;
-            action.run();
-        });
+        return AutoSequences.step(name, s -> stage = s, action);
     }
 
     private Command followToEnd(Path path) {
-        // Ivy's default follow finishes at the parametric end, before pose settling.
-        return follow(follower, path).setDone(() -> !follower.isBusy());
+        return AutoSequences.followToEnd(follower, path);
     }
 
     private Command intakeAtFlower(String flower) {
-        ElapsedTime timer = new ElapsedTime();
-        Pose[] center = new Pose[1];
-        int[] direction = {1};
-
-        return Command.build()
-                .setStart(() -> {
-                    stage = "Intake " + flower + " - strafe";
-                    intake.intake();
-                    // Measure the offset from where we actually arrived at the flower.
-                    center[0] = follower.pose();
-                    direction[0] = 1;
-                    timer.reset();
-                    follower.manual(0, Range.clip(Math.abs(flowerStrafePower), 0, 1), 0);
-                })
-                .setExecute(() -> {
-                    Pose pose = follower.pose();
-                    double heading = center[0].heading();
-                    double offset = -(pose.x() - center[0].x()) * Math.sin(heading)
-                            + (pose.y() - center[0].y()) * Math.cos(heading);
-                    double limit = Math.abs(flowerStrafeInches);
-                    if (offset >= limit) {
-                        direction[0] = -1;
-                    } else if (offset <= -limit) {
-                        direction[0] = 1;
-                    }
-                    double headingError = Math.atan2(Math.sin(heading - pose.heading()),
-                            Math.cos(heading - pose.heading()));
-                    double turn = Range.clip(headingError * 2.0, -0.2, 0.2);
-                    double power = Range.clip(Math.abs(flowerStrafePower), 0, 1);
-                    if (timer.milliseconds() >= flowerIntakeMs || limit == 0) {
-                        follower.stop();
-                    } else {
-                        follower.manual(0, direction[0] * power, turn);
-                    }
-                    telemetry.addData("Flower strafe offset (in)", offset);
-                    telemetry.addData("Flower strafe direction", direction[0]);
-                    telemetry.addData("Flower intake elapsed (ms)", timer.milliseconds());
-                })
-                .setDone(() -> timer.milliseconds() >= flowerIntakeMs)
-                .setEnd(condition -> follower.stop());
-    }
-
-    private Command returnToShootingSpot(Path path) {
-        return parallel(
-                followToEnd(path),
-                sequential(
-                        // Give the robot time to clear the flower before lifting the arm.
-                        waitMs(returnRampRaiseDelayMs),
-                        instant(() -> pushbackRamp.up())
-                )
+        return AutoSequences.intakeAtFlower(
+                flower,
+                follower,
+                intake,
+                s -> stage = s,
+                () -> flowerIntakeMs,
+                () -> flowerStrafeInches,
+                () -> flowerStrafePower,
+                telemetry
         );
     }
 
-    private Command shoot(String name, double feedMs) {
-        return sequential(
-                step(name + " - spin up", this::startFlywheels),
-                waitMs(flywheelSpinupTimeoutMs)
-                        .until(() -> pollenWheel.isAtSpeed()),
-                step(name + " - feed", () -> {
+    private Command returnToShootingSpot(Path path) {
+        return AutoSequences.returnToShootingSpot(
+                followToEnd(path),
+                returnRampRaiseDelayMs,
+                pushbackRamp::up
+        );
+    }
+
+    private Command shoot(String name, double feedMs, boolean lowerFlowerMech) {
+        return AutoSequences.shoot(
+                name,
+                feedMs,
+                flywheelSpinupTimeoutMs,
+                lowerFlowerMech,
+                shootRampLowerDelayMs,
+                s -> stage = s,
+                this::startFlywheels,
+                () -> pollenWheel.isAtSpeed(),
+                () -> {
                     transfer.pollenRelease();
                     transfer.on();
                     intake.intake();
-                }),
-                waitMs(feedMs),
-                instant(this::stopShooting)
+                },
+                this::stopShooting,
+                pushbackRamp::down
         );
     }
 

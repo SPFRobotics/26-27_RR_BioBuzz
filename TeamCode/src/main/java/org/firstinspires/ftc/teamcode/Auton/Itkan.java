@@ -3,9 +3,7 @@ package org.firstinspires.ftc.teamcode.Auton;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
-import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.api.Paths;
@@ -35,6 +33,7 @@ public class Itkan extends LinearOpMode {
     public static double pickupMs = 500;
     public static double flowerPickupMs = 1000;
     public static double rampRaiseDelayMs = 500;
+    public static double shootRampLowerDelayMs = 0;
     public static double spinupTimeoutMs = 2000;
     public static double feedMs = 700;
 
@@ -83,17 +82,12 @@ public class Itkan extends LinearOpMode {
     private final Pose point10 = poseFactory.of(112.8889, 103.7576, 106.8571);
     public Command autoRoutine() {
         return sequential(
-                instant(() -> {
-                    stage = "Preload - spin up";
-                    follower.hold(start);
-                    startFlywheels();
-                }),
-
-                feedWhenReady("Preload"),
-                collectAndScore("Corner", intakeCorner(), shootCorner(), false),
-                collectAndScore("Audience flower", intakeFlower(), shootFlower(), true),
-                collectAndScore("Robot pickup", intakeRobot(), shootRobot(), false),
-                collectAndScore("Alliance flower", intakeFlower2(), shootFlower2(), true),
+                instant(() -> follower.hold(start)),
+                feedWhenReady("Preload", false),
+                collectAndScore("Corner", intakeCorner(), shootCorner(), false, true),
+                collectAndScore("Audience flower", intakeFlower(), shootFlower(), true, false),
+                collectAndScore("Robot pickup", intakeRobot(), shootRobot(), false, true),
+                collectAndScore("Alliance flower", intakeFlower2(), shootFlower2(), true, false),
                 instant(() -> {
                     stage = "Park";
                     stopMechanisms();
@@ -104,19 +98,23 @@ public class Itkan extends LinearOpMode {
     }
 
     private Command followToEnd(Path path) {
-        return follow(follower, path).setDone(() -> !follower.isBusy());
+        return AutoSequences.followToEnd(follower, path);
     }
 
-    private Command collectAndScore(String location, Path pickup, Path scoring, boolean flower) {
-        Command returnDrive = followToEnd(scoring);
-        if (flower) {
-            // Let the robot back away from the flower before lifting the ramp.
-            returnDrive = parallel(returnDrive,
-                    sequential(waitMs(rampRaiseDelayMs), instant(ramp::up)));
-        }
+    private Command collectAndScore(
+            String location,
+            Path pickup,
+            Path scoring,
+            boolean flower,
+            boolean flowerNext
+    ) {
+        Command returnDrive = flower
+                ? AutoSequences.returnToShootingSpot(followToEnd(scoring), rampRaiseDelayMs, ramp::up)
+                : followToEnd(scoring);
         return sequential(
                 instant(() -> {
                     stage = location + " - collect";
+                    transfer.pollenBlock();
                     intake.intake();
                     if (flower) {
                         ramp.down();
@@ -126,11 +124,11 @@ public class Itkan extends LinearOpMode {
                 waitMs(flower ? flowerPickupMs : pickupMs),
                 instant(() -> {
                     stage = location + " - return to score";
-                    //intake.stop();
+                    transfer.pollenBlock();
                     startFlywheels();
                 }),
                 returnDrive,
-                feedWhenReady(location)
+                feedWhenReady(location, flowerNext)
         );
     }
 
@@ -139,19 +137,31 @@ public class Itkan extends LinearOpMode {
         nectarWheel.runAtRPM(nectarRPM);
     }
 
-    private Command feedWhenReady(String location) {
-        return sequential(
-                waitMs(spinupTimeoutMs).until(pollenWheel::isAtSpeed),
-                instant(() -> {
-                    stage = location + " - feed";
+    private Command feedWhenReady(String location, boolean lowerFlowerMech) {
+        return AutoSequences.shoot(
+                location,
+                feedMs,
+                spinupTimeoutMs,
+                lowerFlowerMech,
+                shootRampLowerDelayMs,
+                s -> stage = s,
+                this::startFlywheels,
+                pollenWheel::isAtSpeed,
+                () -> {
                     transfer.pollenRelease();
                     transfer.on();
                     intake.intake();
-                })
-
-
-
+                },
+                this::stopShooting,
+                ramp::down
         );
+    }
+
+    private void stopShooting() {
+        if (transfer != null) {
+            transfer.off();
+            transfer.pollenBlock();
+        }
     }
 
     @Override
