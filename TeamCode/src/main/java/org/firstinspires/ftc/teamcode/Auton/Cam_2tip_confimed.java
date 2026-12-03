@@ -57,8 +57,8 @@ public class Cam_2tip_confimed extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(90.6068, 133.3487, 0);
-    private final Pose intakeCorner = poseFactory.of(129.7611, 133.5026, 0);
+    private final Pose start = poseFactory.of(89.8739, 132.3744, 0);
+    private final Pose intakeCorner = poseFactory.of(132, 132.5472, 0);
     private final Pose shootCorner = poseFactory.of(108.39, 17.03, -138);
     private final Pose shootCornerControl1 = poseFactory.of(114.145, 118.0253, 0);
     private final Pose shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);

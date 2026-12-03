@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 @Config
 public class PushbackRamp {
-    public static double downPosition = 0.61;
+    public static double downPosition = 0.59;
 
     public static double upPosition = 0.177;
 
