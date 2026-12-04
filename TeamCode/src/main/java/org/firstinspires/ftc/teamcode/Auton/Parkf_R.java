@@ -15,6 +15,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
+import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "ForwardPark-R", group = "Redton")
@@ -24,8 +25,8 @@ public class Parkf_R extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // Blue park rotated 180 degrees: (x, y, heading) -> (144 - x, 144 - y, heading + 180).
-    private final Pose start = poseFactory.of(10.9084, 135.7791, 270);
+    // Place the robot center farther inside the wall at the Red start.
+    private final Pose start = poseFactory.of(10.9084, 133.5, 270);
     private final Pose path1 = poseFactory.of(13.7444, 123.364, 270);
 
     // Autonomous routine
@@ -37,6 +38,7 @@ public class Parkf_R extends LinearOpMode {
 
     @Override
     public void runOpMode() {
+        AutoCache.clear();
         Transfer.closeNectarGateIfPresent(hardwareMap);
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
@@ -44,10 +46,14 @@ public class Parkf_R extends LinearOpMode {
         follower.update();
 
         waitForStart();
+        if (isStopRequested()) {
+            return;
+        }
         schedule(autoRoutine());
 
         while (opModeIsActive()) {
             follower.update();
+            AutoCache.save(follower.pose(), AutoCache.Alliance.RED);
             Scheduler.execute();
 
             telemetry.addData("x", follower.pose().x());

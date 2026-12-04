@@ -58,32 +58,73 @@ public class Cam_2tip_confimed extends LinearOpMode {
     private LedLights leds;
     private String stage = "Ready";
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    private final AutoCache.Alliance alliance;
 
-    private final Pose start = poseFactory.of(89.8739, 133.7744, 0);
-    private final Pose intakeCorner = poseFactory.of(132, 132.5472, 0);
-    private final Pose shootCorner = poseFactory.of(108.39, 17.03, -138);
-    private final Pose shootCornerControl1 = poseFactory.of(114.145, 118.0253, 0);
-    private final Pose shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
-    private final Pose shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
-    private final Pose shootCornerSegment2End = poseFactory.of(108.39, 17.03, 222);
-    private final Pose shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -138);
-    private final Pose intakeFlowerStart = poseFactory.of(108.39, 17.03, 222);
-    private final Pose intakeFlower = poseFactory.of(95.3641, 14.84, 270);
-    private final Pose shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
-    private final Pose shootFlower = poseFactory.of(108.4676, 17.0661, 222);
-    private final Pose intakeflower2 = poseFactory.of(129.76, 94.6641, 0);
-    private final Pose intakeflower2Control1 = poseFactory.of(110.6325, 99.2473, 0);
-    private final Pose intakeflower2Segment1Start = poseFactory.of(129.76, 94.6641, 220);
-    private final Pose intakeflower2Segment1End = poseFactory.of(129.76, 94.6641, 0);
-    private final Pose intakeflower2Segment2Heading = poseFactory.of(129.76, 94.6641, 0);
-    private final Pose intakeFlower2 = poseFactory.of(108.6888, 17.4703, -138);
-    private final Pose intakeFlower2Control1 = poseFactory.of(110.842, 98.8044, 0);
-    private final Pose intakeFlower2Segment1Heading = poseFactory.of(108.6888, 17.4703, 0);
-    private final Pose intakeFlower2Segment2Start = poseFactory.of(108.6888, 17.4703, 0);
-    private final Pose intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 222);
-    private final Pose point7Start = poseFactory.of(108.6888, 17.4703, 222);
-    private final Pose point7 = poseFactory.of(127.2438, 21.2716, 180);
+    private final Pose start;
+    private final Pose intakeCorner;
+    private final Pose shootCorner;
+    private final Pose shootCornerControl1;
+    private final Pose shootCornerSegment1Heading;
+    private final Pose shootCornerSegment2Start;
+    private final Pose shootCornerSegment2End;
+    private final Pose shootCornerSegment3Heading;
+    private final Pose intakeFlowerStart;
+    private final Pose intakeFlower;
+    private final Pose shootFlowerStart;
+    private final Pose shootFlower;
+    private final Pose intakeflower2;
+    private final Pose intakeflower2Control1;
+    private final Pose intakeflower2Segment1Start;
+    private final Pose intakeflower2Segment1End;
+    private final Pose intakeflower2Segment2Heading;
+    private final Pose intakeFlower2;
+    private final Pose intakeFlower2Control1;
+    private final Pose intakeFlower2Segment1Heading;
+    private final Pose intakeFlower2Segment2Start;
+    private final Pose intakeFlower2Segment2End;
+    private final Pose point7Start;
+    private final Pose point7;
+
+    public Cam_2tip_confimed() {
+        this(PoseFactory.degrees(), AutoCache.Alliance.BLUE);
+    }
+
+    protected Cam_2tip_confimed(PoseFactory poseFactory, AutoCache.Alliance alliance) {
+        this.alliance = alliance;
+        start = poseFactory.of(89.8739, 133.7744, 0);
+        intakeCorner = poseFactory.of(132, 132.5472, 0);
+        shootCorner = poseFactory.of(108.39, 17.03, -138);
+        // Bow the Red cross-field legs toward the perimeter for clearance at the hive feet.
+        shootCornerControl1 = alliance == AutoCache.Alliance.RED
+                ? new Pose(21, 25.9747, 0)
+                : poseFactory.of(114.145, 118.0253, 0);
+        shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
+        shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
+        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 222);
+        shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -138);
+        intakeFlowerStart = poseFactory.of(108.39, 17.03, 222);
+        intakeFlower = poseFactory.of(95.3641, 14.84, 270);
+        shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
+        shootFlower = poseFactory.of(108.4676, 17.0661, 222);
+        intakeflower2 = poseFactory.of(129.76, 94.6641, 0);
+        intakeflower2Control1 = alliance == AutoCache.Alliance.RED
+                ? new Pose(22, 44.7527, 0)
+                : poseFactory.of(110.6325, 99.2473, 0);
+        intakeflower2Segment1Start = alliance == AutoCache.Alliance.RED
+                ? shootFlower : poseFactory.of(129.76, 94.6641, 220);
+        intakeflower2Segment1End = poseFactory.of(129.76, 94.6641, 0);
+        intakeflower2Segment2Heading = poseFactory.of(129.76, 94.6641, 0);
+        intakeFlower2 = poseFactory.of(108.6888, 17.4703, -138);
+        intakeFlower2Control1 = alliance == AutoCache.Alliance.RED
+                ? new Pose(22, 45.1956, 0)
+                : poseFactory.of(110.842, 98.8044, 0);
+        intakeFlower2Segment1Heading = poseFactory.of(108.6888, 17.4703, 0);
+        intakeFlower2Segment2Start = poseFactory.of(108.6888, 17.4703, 0);
+        intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 222);
+        point7Start = poseFactory.of(108.6888, 17.4703, 222);
+        point7 = poseFactory.of(127.2438, 21.2716, 180);
+    }
+
 
     Pose startPose() {
         return start;
@@ -200,7 +241,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
             while (opModeIsActive()) {
                 follower.update();
                 leds.cycleColors(LED_CYCLE_SECONDS);
-                AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
+                AutoCache.save(follower.pose(), alliance);
                 Scheduler.execute();
                 pollenWheel.update();
                 nectarWheel.update();
@@ -230,7 +271,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 follower.stop();
                 follower.update();
                 if (autonomousStarted) {
-                    AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
+                    AutoCache.save(follower.pose(), alliance);
                 }
             }
         }

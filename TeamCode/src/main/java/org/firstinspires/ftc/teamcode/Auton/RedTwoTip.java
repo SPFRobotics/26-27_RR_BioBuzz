@@ -27,7 +27,7 @@ import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
-@Autonomous(name = "R- TwoTip", group = "Redton")
+@Autonomous(name = "R- TwoTip", group = "Redton", preselectTeleOp = "TeleOp")
 public class RedTwoTip extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;
 
@@ -60,9 +60,7 @@ public class RedTwoTip extends LinearOpMode {
     private final Pose travelThroughHive;
     private final Pose travelThroughHiveControl1;
     private final Pose travelThroughHiveControl2;
-    private final Pose travelThroughHiveSegment1Heading;
-    private final Pose travelThroughHiveSegment3Start;
-    private final Pose travelThroughHiveSegment3End;
+    private final Pose travelThroughHiveLaneHeading;
     private final Pose runToFlower;
     private final Pose runToFlowerControl1;
     private final Pose runToFlowerSegment1Start;
@@ -86,11 +84,10 @@ public class RedTwoTip extends LinearOpMode {
         start = poseFactory.of(54.1261, 11.6256, 180);
         intakeCorner = poseFactory.of(12, 11.4528, 180);
         travelThroughHive = poseFactory.of(62, 132.5715, 0);
-        travelThroughHiveControl1 = poseFactory.of(74.5211, 3.8792, 180);
-        travelThroughHiveControl2 = poseFactory.of(58.6776, 82.6495, 180);
-        travelThroughHiveSegment1Heading = poseFactory.of(62, 132.5715, 180);
-        travelThroughHiveSegment3Start = poseFactory.of(62, 132.5715, 269.7949);
-        travelThroughHiveSegment3End = poseFactory.of(62, 132.5715, 0);
+        // Use the perimeter lane west of the hive feet on the way to Red Scoring.
+        travelThroughHiveControl1 = poseFactory.of(20, 42, 180);
+        travelThroughHiveControl2 = poseFactory.of(9, 125, 180);
+        travelThroughHiveLaneHeading = poseFactory.of(62, 132.5715, 270);
         runToFlower = poseFactory.of(49.1384, 128, 90);
         runToFlowerControl1 = poseFactory.of(60.8128, 83.355, 180);
         runToFlowerSegment1Start = poseFactory.of(49.1384, 128, 0);
@@ -110,7 +107,12 @@ public class RedTwoTip extends LinearOpMode {
     }
 
     public Path travelThroughHive() {
-        return Paths.curve(intakeCorner, travelThroughHiveControl1, travelThroughHiveControl2, travelThroughHive).heading(Interpolator.piecewise().until(0.1166, Interpolator.constant(travelThroughHiveSegment1Heading)).until(0.7804, Interpolator.tangent.reverse()).until(1, Interpolator.linear(travelThroughHiveSegment3Start, travelThroughHiveSegment3End)));
+        return Paths.curve(intakeCorner, travelThroughHiveControl1, travelThroughHiveControl2, travelThroughHive)
+                .heading(Interpolator.piecewise()
+                        .until(0.06, Interpolator.constant(intakeCorner))
+                        .until(0.18, Interpolator.linear(intakeCorner, travelThroughHiveLaneHeading))
+                        .until(0.72, Interpolator.constant(travelThroughHiveLaneHeading))
+                        .until(1, Interpolator.linear(travelThroughHiveLaneHeading, travelThroughHive)));
     }
 
     public Path runToFlower() {
@@ -143,7 +145,7 @@ public class RedTwoTip extends LinearOpMode {
                 followToEnd(intakeCorner()),
                 waitMs(500),
                 //followToEnd(strafe()),
-                step("Travel through hive", () -> {
+                step("Travel around hive", () -> {
                     //intake.stop();
                     transfer.pollenBlock();
                     startFlywheels();

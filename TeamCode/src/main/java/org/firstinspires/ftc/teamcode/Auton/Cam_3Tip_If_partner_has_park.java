@@ -58,42 +58,90 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     private String stage = "Ready";
 
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    private final AutoCache.Alliance alliance;
 
-    private final Pose start = poseFactory.of(89.8739, 133.7744, 0);
-    private final Pose intakeCorner = poseFactory.of(132.5, 132.5472, 0);
-    private final Pose shootCorner = poseFactory.of(108.39, 17.03, -140);
-    private final Pose shootCornerControl1 = poseFactory.of(114.145, 118.0253, 0);
-    private final Pose shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
-    private final Pose shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
-    private final Pose shootCornerSegment2End = poseFactory.of(108.39, 17.03, 220);
-    private final Pose shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -140);
-    private final Pose intakeFlowerStart = poseFactory.of(108.39, 17.03, 220);
-    private final Pose intakeFlower = poseFactory.of(95.3641, 14.84, 270);
-    private final Pose shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
-    private final Pose shootFlower = poseFactory.of(108.4676, 17.0661, 220);
-    private final Pose intakeRobot = poseFactory.of(129.7954, 65.564, 0);
-    private final Pose intakeRobotControl1 = poseFactory.of(110.737, 71.2178, 0);
-    private final Pose intakeRobotSegment1Start = poseFactory.of(129.7954, 65.564, 220);
-    private final Pose intakeRobotSegment1End = poseFactory.of(129.7954, 65.564, 0);
-    private final Pose intakeRobotSegment2Heading = poseFactory.of(129.7954, 65.564, 0);
-    private final Pose shootRobotStart = poseFactory.of(129.7954, 65.564, 0);
-    private final Pose shootRobot = poseFactory.of(108.48, 124.5, -27);
-    private final Pose shootRobotControl1 = poseFactory.of(121.5736, 84.9933, 0);
-    private final Pose intakeFlower2 = poseFactory.of(126.5, 94.2608, 0);
-    private final Pose intakeFlower2Control1 = poseFactory.of(115.8626, 97.3869, 0);
-    private final Pose intakeFlower2Segment1Start = poseFactory.of(126.5, 94.2608, -27);
-    private final Pose intakeFlower2Segment1End = poseFactory.of(126.5, 94.2608, 0);
-    private final Pose intakeFlower2Segment2Heading = poseFactory.of(128, 94.2608, 0);
-    private final Pose shootFlower2 = poseFactory.of(108.48, 124.5, -27);
-    private final Pose shootFlower2Segment1Heading = poseFactory.of(108.48, 124.5, 0);
-    private final Pose shootFlower2Segment2Start = poseFactory.of(108.48, 124.5, 0);
-    private final Pose shootFlower2Segment2End = poseFactory.of(108.48, 124.5, -27);
-    private final Pose park = poseFactory.of(131.4549, 46.5638, -87.2537);
-    private final Pose parkControl1 = poseFactory.of(129.5211, 86.876, 0);
-    private final Pose parkSegment1Heading = poseFactory.of(131.4549, 46.5638, -27);
-    private final Pose parkSegment2Start = poseFactory.of(131.4549, 46.5638, -27);
-    private final Pose parkSegment2End = poseFactory.of(131.4549, 46.5638, 305);
+    private final Pose start;
+    private final Pose intakeCorner;
+    private final Pose shootCorner;
+    private final Pose shootCornerControl1;
+    private final Pose shootCornerSegment1Heading;
+    private final Pose shootCornerSegment2Start;
+    private final Pose shootCornerSegment2End;
+    private final Pose shootCornerSegment3Heading;
+    private final Pose intakeFlowerStart;
+    private final Pose intakeFlower;
+    private final Pose shootFlowerStart;
+    private final Pose shootFlower;
+    private final Pose intakeRobot;
+    private final Pose intakeRobotControl1;
+    private final Pose intakeRobotSegment1Start;
+    private final Pose intakeRobotSegment1End;
+    private final Pose intakeRobotSegment2Heading;
+    private final Pose shootRobotStart;
+    private final Pose shootRobot;
+    private final Pose shootRobotControl1;
+    private final Pose intakeFlower2;
+    private final Pose intakeFlower2Control1;
+    private final Pose intakeFlower2Segment1Start;
+    private final Pose intakeFlower2Segment1End;
+    private final Pose intakeFlower2Segment2Heading;
+    private final Pose shootFlower2;
+    private final Pose shootFlower2Segment1Heading;
+    private final Pose shootFlower2Segment2Start;
+    private final Pose shootFlower2Segment2End;
+    private final Pose park;
+    private final Pose parkControl1;
+    private final Pose parkSegment1Heading;
+    private final Pose parkSegment2Start;
+    private final Pose parkSegment2End;
+
+    public Cam_3Tip_If_partner_has_park() {
+        this(PoseFactory.degrees(), AutoCache.Alliance.BLUE);
+    }
+
+    protected Cam_3Tip_If_partner_has_park(PoseFactory poseFactory, AutoCache.Alliance alliance) {
+        this.alliance = alliance;
+        start = poseFactory.of(89.8739, 133.7744, 0);
+        intakeCorner = poseFactory.of(132.5, 132.5472, 0);
+        shootCorner = poseFactory.of(108.39, 17.03, -140);
+        // Make extra room between the cross-field leg and the Red hive feet.
+        shootCornerControl1 = alliance == AutoCache.Alliance.RED
+                ? new Pose(21, 25.9747, 0)
+                : poseFactory.of(114.145, 118.0253, 0);
+        shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
+        shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
+        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 220);
+        shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -140);
+        intakeFlowerStart = poseFactory.of(108.39, 17.03, 220);
+        intakeFlower = poseFactory.of(95.3641, 14.84, 270);
+        shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
+        shootFlower = poseFactory.of(108.4676, 17.0661, 220);
+        intakeRobot = poseFactory.of(129.7954, 65.564, 0);
+        intakeRobotControl1 = alliance == AutoCache.Alliance.RED
+                ? new Pose(22, 72.7822, 0)
+                : poseFactory.of(110.737, 71.2178, 0);
+        intakeRobotSegment1Start = poseFactory.of(129.7954, 65.564, 220);
+        intakeRobotSegment1End = poseFactory.of(129.7954, 65.564, 0);
+        intakeRobotSegment2Heading = poseFactory.of(129.7954, 65.564, 0);
+        shootRobotStart = poseFactory.of(129.7954, 65.564, 0);
+        shootRobot = poseFactory.of(108.48, 124.5, -27);
+        shootRobotControl1 = poseFactory.of(121.5736, 84.9933, 0);
+        intakeFlower2 = poseFactory.of(126.5, 94.2608, 0);
+        intakeFlower2Control1 = poseFactory.of(115.8626, 97.3869, 0);
+        intakeFlower2Segment1Start = poseFactory.of(126.5, 94.2608, -27);
+        intakeFlower2Segment1End = poseFactory.of(126.5, 94.2608, 0);
+        intakeFlower2Segment2Heading = poseFactory.of(128, 94.2608, 0);
+        shootFlower2 = poseFactory.of(108.48, 124.5, -27);
+        shootFlower2Segment1Heading = poseFactory.of(108.48, 124.5, 0);
+        shootFlower2Segment2Start = poseFactory.of(108.48, 124.5, 0);
+        shootFlower2Segment2End = poseFactory.of(108.48, 124.5, -27);
+        park = poseFactory.of(131.4549, 46.5638, -87.2537);
+        parkControl1 = poseFactory.of(129.5211, 86.876, 0);
+        parkSegment1Heading = poseFactory.of(131.4549, 46.5638, -27);
+        parkSegment2Start = poseFactory.of(131.4549, 46.5638, -27);
+        parkSegment2End = poseFactory.of(131.4549, 46.5638, 305);
+    }
+
 
 
 
@@ -215,7 +263,7 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
             while (opModeIsActive()) {
                 follower.update();
                 leds.cycleColors(LED_CYCLE_SECONDS);
-                AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
+                AutoCache.save(follower.pose(), alliance);
                 Scheduler.execute();
                 pollenWheel.update();
                 nectarWheel.update();
@@ -245,7 +293,7 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
                 follower.stop();
                 follower.update();
                 if (autonomousStarted) {
-                    AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
+                    AutoCache.save(follower.pose(), alliance);
                 }
             }
         }
@@ -340,6 +388,10 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     }
 
     public Path park() {
+        if (alliance == AutoCache.Alliance.RED) {
+            // Turn continuously from the final shot heading into the park heading.
+            return Paths.curve(shootFlower2, parkControl1, park).linear(shootFlower2, park);
+        }
         return Paths.curve(shootFlower2, parkControl1, park).heading(Interpolator.piecewise().until(0.0918, Interpolator.constant(parkSegment1Heading)).until(0.2404, Interpolator.linear(parkSegment2Start, parkSegment2End)).until(1, Interpolator.tangent));
     }
 }
