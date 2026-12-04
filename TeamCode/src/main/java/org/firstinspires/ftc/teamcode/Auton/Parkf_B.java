@@ -15,9 +15,10 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
+import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "ForwardPark-B", group = "Blueton")
+@Autonomous(name = "ForwardPark-B", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Parkf_B extends LinearOpMode {
 
     private Follower follower;
@@ -36,6 +37,7 @@ public class Parkf_B extends LinearOpMode {
 
     @Override
     public void runOpMode() {
+        AutoCache.clear();
         Transfer.closeNectarGateIfPresent(hardwareMap);
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
@@ -43,10 +45,14 @@ public class Parkf_B extends LinearOpMode {
         follower.update();
 
         waitForStart();
+        if (isStopRequested()) {
+            return;
+        }
         schedule(autoRoutine());
 
         while (opModeIsActive()) {
             follower.update();
+            AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
             Scheduler.execute();
 
             telemetry.addData("x", follower.pose().x());

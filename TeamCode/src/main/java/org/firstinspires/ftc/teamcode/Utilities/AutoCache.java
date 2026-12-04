@@ -38,6 +38,10 @@ public final class AutoCache {
         return consumeSnapshot().pose;
     }
 
+    public static synchronized Snapshot peekSnapshot() {
+        return cached;
+    }
+
     public static synchronized Snapshot consumeSnapshot() {
         Snapshot snapshot = cached;
         clear();

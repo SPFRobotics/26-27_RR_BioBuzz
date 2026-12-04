@@ -21,6 +21,9 @@ public class Tele extends OpMode {
     private static final double PRECISION_DRIVE_SCALE = 0.35;
     private static final double PRECISION_TRIGGER_THRESHOLD = 0.1;
     private static final double REVERSE_PULSE_SECONDS = 0.1;
+    // Matches Cam_2tip_confimed / RedCamTwoTipConfirmed start poses for standalone TeleOp practice.
+    private static final Pose BLUE_START_POSE = new Pose(89.8739, 133.7744, 0.0);
+    private static final Pose RED_START_POSE = new Pose(54.1261, 10.2256, Math.PI);
     boolean fieldCentric = true;
 
     private Follower follower;
@@ -49,6 +52,10 @@ public class Tele extends OpMode {
     private boolean previousTransferButton;
     private boolean previousPushbackRampButton;
     private boolean previousHeadingResetButton;
+    private boolean previousInitRedButton;
+    private boolean previousInitBlueButton;
+    private boolean hasFieldPose;
+    private String poseSource = "UNLOCALIZED";
     private AutoCache.Alliance driveAlliance = AutoCache.Alliance.UNKNOWN;
     private double fieldCentricHeadingOffset;
 
@@ -65,16 +72,31 @@ public class Tele extends OpMode {
         updateLeds();
 
         follower = Constants.create(hardwareMap);
-        AutoCache.Snapshot handoff = AutoCache.consumeSnapshot();
+        AutoCache.Snapshot handoff = AutoCache.peekSnapshot();
         driveAlliance = handoff.alliance;
         Pose startPose = handoff.pose;
-        follower.setPose(startPose != null ? startPose : Pose.zero());
-        odomAim = new OdomAim(follower::pose, new OdomAim.Config(), handoff.alliance);
+        hasFieldPose = startPose != null;
+        poseSource = hasFieldPose ? "Cached (" + driveAlliance + ")" : "UNLOCALIZED";
+        follower.setPose(hasFieldPose ? startPose : Pose.zero());
+        follower.update();
+        odomAim = new OdomAim(follower::pose, new OdomAim.Config(), driveAlliance);
         odomAim.update();
+        previousInitRedButton = false;
+        previousInitBlueButton = false;
     }
 
     @Override
     public void init_loop() {
+        boolean initRedButton = gamepad1.dpad_left;
+        boolean initBlueButton = gamepad1.dpad_right;
+        if (initRedButton && !previousInitRedButton) {
+            seedFieldPose(RED_START_POSE, AutoCache.Alliance.RED, "Init Red start");
+        } else if (initBlueButton && !previousInitBlueButton) {
+            seedFieldPose(BLUE_START_POSE, AutoCache.Alliance.BLUE, "Init Blue start");
+        }
+        previousInitRedButton = initRedButton;
+        previousInitBlueButton = initBlueButton;
+
         updateLeds();
         follower.update();
         odomAim.update();
@@ -134,6 +156,9 @@ public class Tele extends OpMode {
                 strafe,
                 odomAim.driveTurn(gamepad1.right_bumper, -gamepad1.right_stick_x, driveScale));
         follower.update();
+        if (hasFieldPose) {
+            AutoCache.save(follower.pose(), driveAlliance);
+        }
 
         boolean intakeButton = gamepad1.square;
         boolean reversePulseButton = gamepad1.circle;
@@ -261,6 +286,9 @@ public class Tele extends OpMode {
         telemetry.addData("GP2 D-pad Up - Flywheels", flywheelEnabled ? "On" : "Off");
         telemetry.addData("GP2 LB / L1 (hold) - Nectar gate", nectarGateClosed ? "Closed" : "Open");
         telemetry.addData("GP2 RB / R1 (hold) - Pollen gate", pollenGateClosed ? "Closed" : "Open");
+        telemetry.addData("Odom pose", hasFieldPose
+                ? poseSource
+                : "UNLOCALIZED (0,0) - run Auto or GP1 D-pad Left(Red)/Right(Blue) in init");
         telemetry.addData("Robot pose", follower.pose());
         telemetry.addLine("GP1 Options - Reset drive reference (robot facing driver station)");
         telemetry.addData("GP1 RB / R1 - Hold to aim", gamepad1.right_bumper ? "Held" : "Manual turn");
@@ -286,12 +314,26 @@ public class Tele extends OpMode {
             if (follower != null) {
                 follower.stop();
                 follower.update();
+                if (hasFieldPose) {
+                    AutoCache.save(follower.pose(), driveAlliance);
+                }
             }
         } finally {
             if (odomAim != null) {
                 odomAim.reset();
             }
         }
+    }
+
+    private void seedFieldPose(Pose pose, AutoCache.Alliance alliance, String source) {
+        driveAlliance = alliance;
+        hasFieldPose = true;
+        poseSource = source + " (" + alliance + ")";
+        follower.setPose(pose);
+        follower.update();
+        odomAim = new OdomAim(follower::pose, new OdomAim.Config(), driveAlliance);
+        odomAim.update();
+        AutoCache.save(pose, alliance);
     }
 
     private double getDistanceToTarget() {

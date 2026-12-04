@@ -25,8 +25,7 @@ public class Parkf_R extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // Place the robot center farther inside the wall at the Red start.
-    private final Pose start = poseFactory.of(10.9084, 133.5, 270);
+     private final Pose start = poseFactory.of(10.9084, 133.5, 270);
     private final Pose path1 = poseFactory.of(13.7444, 123.364, 270);
 
     // Autonomous routine

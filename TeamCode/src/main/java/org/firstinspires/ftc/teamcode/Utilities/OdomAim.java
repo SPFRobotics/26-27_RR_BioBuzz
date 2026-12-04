@@ -15,7 +15,8 @@ public final class OdomAim {
 
         // Robot-relative direction the fixed launcher fires (+left, 0 = front, -90 = right).
         public double shooterAngleDegrees = -90.0;
-        public double forwardOffsetInches = 0.0;
+        // Rear-mounted launcher offset from robot center, matching the v1/v2 chassis layout.
+        public double forwardOffsetInches = Turret.POLLEN.forwardOffsetInches;
         public double leftOffsetInches = 0.0;
         public double aimTrimDegrees = 0.0;
 
@@ -163,6 +164,10 @@ public final class OdomAim {
 
     public AimResult getResult() {
         return result;
+    }
+
+    public Alliance getAlliance() {
+        return alliance;
     }
 
     public void reset() {

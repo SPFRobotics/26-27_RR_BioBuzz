@@ -14,6 +14,13 @@ public class OdomAimTest {
         return new Pose(x, y, Math.toRadians(headingDegrees));
     }
 
+    private static OdomAim.Config zeroOffsetConfig() {
+        OdomAim.Config config = new OdomAim.Config();
+        config.forwardOffsetInches = 0.0;
+        config.leftOffsetInches = 0.0;
+        return config;
+    }
+
     @Test public void aimsAtAllianceHiveCellOnRobotsSideOfField() {
         OdomAim red = new OdomAim(Alliance.RED);
         OdomAim.AimResult r1 = red.update(pose(100, 30, 0));
@@ -75,9 +82,9 @@ public class OdomAimTest {
     }
 
     @Test public void aimsRightSideWithCorrectPedroSignsClampAndTolerance() {
-        // Blue far cell is at (84.75, 88.45). Robot at (84.75, 128.45) is directly north of it.
-        // At heading 0 deg, the robot's right side (-90 deg) points straight south at the goal.
-        OdomAim aim = new OdomAim(Alliance.BLUE);
+        // Blue far cell is at (84.75, 88.45). Robot center at (84.75, 128.45) is directly north of it.
+        // At heading 0 deg with zero offset, the robot's right side (-90 deg) points straight south.
+        OdomAim aim = new OdomAim(zeroOffsetConfig(), Alliance.BLUE);
 
         OdomAim.AimResult aligned = aim.update(pose(84.75, 128.45, 0));
         assertEquals(ALIGNED, aligned.status);
@@ -116,7 +123,7 @@ public class OdomAimTest {
     }
 
     @Test public void takesShorterTurnAcrossWrapBoundary() {
-        OdomAim aim = new OdomAim(Alliance.BLUE);
+        OdomAim aim = new OdomAim(zeroOffsetConfig(), Alliance.BLUE);
         // Directly south of blue audience cell (84.75, 55.55) -> ideal heading is 180 deg.
         OdomAim.AimResult nearPos = aim.update(pose(84.75, 15.55, 170));
         assertEquals(10.0, nearPos.errorDegrees, 1e-9);
@@ -128,6 +135,7 @@ public class OdomAimTest {
     }
 
     @Test public void closedLoopRotationConvergesToPointRightSideAtGoalFromAnywhere() {
+        OdomAim.Config defaults = new OdomAim.Config();
         for (Alliance alliance : new Alliance[]{Alliance.RED, Alliance.BLUE}) {
             OdomAim aim = new OdomAim(alliance);
             for (double x : new double[]{20, 72, 124}) {
@@ -142,9 +150,14 @@ public class OdomAimTest {
                         assertEquals("Did not align from (" + x + "," + y + ") h=" + startHeading,
                                 ALIGNED, finalResult.status);
                         assertEquals(0.0, finalResult.turnPower, 0.0);
+                        double headingRad = Math.toRadians(heading);
+                        double originX = x + defaults.forwardOffsetInches * Math.cos(headingRad)
+                                - defaults.leftOffsetInches * Math.sin(headingRad);
+                        double originY = y + defaults.forwardOffsetInches * Math.sin(headingRad)
+                                + defaults.leftOffsetInches * Math.cos(headingRad);
                         double launchRad = Math.toRadians(heading - 90.0);
-                        double projX = x + finalResult.distanceInches * Math.cos(launchRad);
-                        double projY = y + finalResult.distanceInches * Math.sin(launchRad);
+                        double projX = originX + finalResult.distanceInches * Math.cos(launchRad);
+                        double projY = originY + finalResult.distanceInches * Math.sin(launchRad);
                         assertEquals(finalResult.targetX, projX, 2.5);
                         assertEquals(finalResult.targetY, projY, 2.5);
                     }
@@ -153,20 +166,18 @@ public class OdomAimTest {
         }
     }
 
-    @Test public void twoTipShootingPosesAimRightSideNearGoal() {
-        OdomAim.Config config = new OdomAim.Config();
-        config.forwardOffsetInches = -4.51;
-        OdomAim blue = new OdomAim(config, Alliance.BLUE);
+    @Test public void twoTipShootingPosesAimRightSideNearGoalWithDefaultConfig() {
+        OdomAim blue = new OdomAim(Alliance.BLUE);
         assertTrue(Math.abs(blue.update(pose(89.8739, 132.3744, 0)).errorDegrees) < 3.0);
         assertTrue(Math.abs(blue.update(pose(82, 11.4285, 180)).errorDegrees) < 3.0);
 
-        OdomAim red = new OdomAim(config, Alliance.RED);
+        OdomAim red = new OdomAim(Alliance.RED);
         assertTrue(Math.abs(red.update(pose(54.1261, 11.6256, 180)).errorDegrees) < 3.0);
         assertTrue(Math.abs(red.update(pose(62, 132.5715, 0)).errorDegrees) < 3.0);
     }
 
     @Test public void releaseImmediatelyRestoresManualTurnAndPrecisionScalesEitherMode() {
-        OdomAim aim = new OdomAim(Alliance.BLUE);
+        OdomAim aim = new OdomAim(zeroOffsetConfig(), Alliance.BLUE);
         aim.update(pose(84.75, 128.45, 30));
         assertEquals(-0.30, aim.driveTurn(true, 0.8, 1), 1e-9);
         assertEquals(-0.105, aim.driveTurn(true, 0.8, 0.35), 1e-9);
@@ -179,7 +190,7 @@ public class OdomAimTest {
     }
 
     @Test public void configurableShooterAngleTrimAndOffsetsWork() {
-        OdomAim.Config front = new OdomAim.Config();
+        OdomAim.Config front = zeroOffsetConfig();
         front.shooterAngleDegrees = 0.0;
         front.aimTrimDegrees = 3.0;
         OdomAim aim = new OdomAim(front, Alliance.BLUE);
@@ -191,7 +202,8 @@ public class OdomAimTest {
 
     @Test public void handlesMissingInvalidPosesAtTargetSupplierAndReset() {
         Pose[] currentPose = { null };
-        OdomAim aim = new OdomAim(() -> currentPose[0], Alliance.BLUE);
+        OdomAim aim = new OdomAim(() -> currentPose[0], zeroOffsetConfig(), Alliance.BLUE);
+        assertEquals(Alliance.BLUE, aim.getAlliance());
 
         // Before update: NO_POSE, zero turn, manual preserved.
         assertEquals(NO_POSE, aim.getResult().status);
