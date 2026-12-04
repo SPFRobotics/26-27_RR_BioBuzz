@@ -27,7 +27,7 @@ import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
-@Autonomous(name = "B- Cam 3Tip Partner Park", group = "Blueton", preselectTeleOp = "TeleOp")
+@Autonomous(name = "B- 3Tip Partner Park", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;
 
@@ -36,7 +36,7 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     public static double flywheelSpinupTimeoutMs = 2000;
     public static double preloadShootMs = 900;
     public static double cornerIntakeMs = 250;
-    public static double cornerShootMs = 900;
+    public static double cornerShootMs = 1200;
     public static double flowerShootMs = 900;
     public static double robotIntakeMs = 250;
     public static double robotShootMs = 900;
@@ -57,35 +57,45 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     private LedLights leds;
     private String stage = "Ready";
 
+
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(90.6068, 133.3487, 0);
-    private final Pose intakeCorner = poseFactory.of(129.7611, 133.5026, 0);
-    private final Pose shootCorner = poseFactory.of(108.39, 17.03, -138);
+    private final Pose start = poseFactory.of(89.8739, 133.7744, 0);
+    private final Pose intakeCorner = poseFactory.of(132.5, 132.5472, 0);
+    private final Pose shootCorner = poseFactory.of(108.39, 17.03, -140);
     private final Pose shootCornerControl1 = poseFactory.of(114.145, 118.0253, 0);
     private final Pose shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
     private final Pose shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
-    private final Pose shootCornerSegment2End = poseFactory.of(108.39, 17.03, 222);
-    private final Pose shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -138);
-    private final Pose intakeFlowerStart = poseFactory.of(108.39, 17.03, 222);
+    private final Pose shootCornerSegment2End = poseFactory.of(108.39, 17.03, 220);
+    private final Pose shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -140);
+    private final Pose intakeFlowerStart = poseFactory.of(108.39, 17.03, 220);
     private final Pose intakeFlower = poseFactory.of(95.3641, 14.84, 270);
     private final Pose shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
-    private final Pose shootFlower = poseFactory.of(108.4676, 17.0661, 222);
-    private final Pose intakeRobot = poseFactory.of(129.76, 70.5568, 0);
-    private final Pose intakeRobotControl1 = poseFactory.of(106.1985, 78.6155, 0);
-    private final Pose intakeRobotSegment1Start = poseFactory.of(129.76, 70.5568, 220);
-    private final Pose intakeRobotSegment1End = poseFactory.of(129.76, 70.5568, 0);
-    private final Pose intakeRobotSegment2Heading = poseFactory.of(129.76, 70.5568, 0);
-    private final Pose shootRobot = poseFactory.of(90.7167, 133.3333, 0);
+    private final Pose shootFlower = poseFactory.of(108.4676, 17.0661, 220);
+    private final Pose intakeRobot = poseFactory.of(129.7954, 65.564, 0);
+    private final Pose intakeRobotControl1 = poseFactory.of(110.737, 71.2178, 0);
+    private final Pose intakeRobotSegment1Start = poseFactory.of(129.7954, 65.564, 220);
+    private final Pose intakeRobotSegment1End = poseFactory.of(129.7954, 65.564, 0);
+    private final Pose intakeRobotSegment2Heading = poseFactory.of(129.7954, 65.564, 0);
+    private final Pose shootRobotStart = poseFactory.of(129.7954, 65.564, 0);
+    private final Pose shootRobot = poseFactory.of(108.48, 124.5, -27);
     private final Pose shootRobotControl1 = poseFactory.of(121.5736, 84.9933, 0);
-    private final Pose intakeFlower2 = poseFactory.of(122.9274, 94.2608, 0);
-    private final Pose intakeFlower2Control1 = poseFactory.of(110.5512, 93.3857, 0);
-    private final Pose shootFlower2 = poseFactory.of(90.7336, 133.4531, 0);
-    private final Pose park = poseFactory.of(131.4549, 46.5638, -91.18);
-    private final Pose parkControl1 = poseFactory.of(132.2831, 86.7698, 0);
-    private final Pose parkSegment1Heading = poseFactory.of(131.4549, 46.5638, 0);
-    private final Pose parkSegment2Start = poseFactory.of(131.4549, 46.5638, 0);
+    private final Pose intakeFlower2 = poseFactory.of(126.5, 94.2608, 0);
+    private final Pose intakeFlower2Control1 = poseFactory.of(115.8626, 97.3869, 0);
+    private final Pose intakeFlower2Segment1Start = poseFactory.of(126.5, 94.2608, -27);
+    private final Pose intakeFlower2Segment1End = poseFactory.of(126.5, 94.2608, 0);
+    private final Pose intakeFlower2Segment2Heading = poseFactory.of(128, 94.2608, 0);
+    private final Pose shootFlower2 = poseFactory.of(108.48, 124.5, -27);
+    private final Pose shootFlower2Segment1Heading = poseFactory.of(108.48, 124.5, 0);
+    private final Pose shootFlower2Segment2Start = poseFactory.of(108.48, 124.5, 0);
+    private final Pose shootFlower2Segment2End = poseFactory.of(108.48, 124.5, -27);
+    private final Pose park = poseFactory.of(131.4549, 46.5638, -87.2537);
+    private final Pose parkControl1 = poseFactory.of(129.5211, 86.876, 0);
+    private final Pose parkSegment1Heading = poseFactory.of(131.4549, 46.5638, -27);
+    private final Pose parkSegment2Start = poseFactory.of(131.4549, 46.5638, -27);
     private final Pose parkSegment2End = poseFactory.of(131.4549, 46.5638, 305);
+
+
 
     Pose startPose() {
         return start;
@@ -96,9 +106,12 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
         return sequential(
                 instant(() -> follower.hold(start)),
                 shoot("Shoot 4 preload", preloadShootMs, false),
-                collectAndShoot("corner", intakeCorner(), cornerIntakeMs, shootCorner(), cornerShootMs, true),
+                collectAndShoot("corner", intakeCorner(), cornerIntakeMs,
+                        AutoSequences.followWithFirstFlowerDrop(follower, shootCorner(), pushbackRamp::down),
+                        cornerShootMs, false),
                 collectAndShootFlower("flower", intakeFlower(), shootFlower(), flowerShootMs, false),
-                collectAndShoot("robot", intakeRobot(), robotIntakeMs, shootRobot(), robotShootMs, true),
+                collectAndShoot("robot", intakeRobot(), robotIntakeMs,
+                        followToEnd(shootRobot()), robotShootMs, true),
                 collectAndShootFlower("flower 2", intakeFlower2(), shootFlower2(), flower2ShootMs, false),
                 step("Park", this::stopMechanisms),
                 followToEnd(park()),
@@ -110,7 +123,7 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
             String label,
             Path pickup,
             double pickupWaitMs,
-            Path scoring,
+            Command travelToScore,
             double shootMs,
             boolean flowerNext
     ) {
@@ -125,7 +138,7 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
                     transfer.pollenBlock();
                     startFlywheels();
                 }),
-                followToEnd(scoring),
+                travelToScore,
                 shoot("Shoot " + label, shootMs, flowerNext)
         );
     }
@@ -315,18 +328,18 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
     }
 
     public Path shootRobot() {
-        return Paths.curve(intakeRobot, shootRobotControl1, shootRobot).constant(shootRobot);
+        return Paths.curve(shootRobotStart, shootRobotControl1, shootRobot).linear(shootRobotStart, shootRobot);
     }
 
     public Path intakeFlower2() {
-        return Paths.curve(shootRobot, intakeFlower2Control1, intakeFlower2).constant(intakeFlower2);
+        return Paths.curve(shootRobot, intakeFlower2Control1, intakeFlower2).heading(Interpolator.piecewise().until(0.4645, Interpolator.linear(intakeFlower2Segment1Start, intakeFlower2Segment1End)).until(1, Interpolator.constant(intakeFlower2Segment2Heading)));
     }
 
     public Path shootFlower2() {
-        return Paths.line(intakeFlower2, shootFlower2).constant(shootFlower2);
+        return Paths.line(intakeFlower2, shootFlower2).heading(Interpolator.piecewise().until(0.2764, Interpolator.constant(shootFlower2Segment1Heading)).until(1, Interpolator.linear(shootFlower2Segment2Start, shootFlower2Segment2End)));
     }
 
     public Path park() {
-        return Paths.curve(shootFlower2, parkControl1, park).heading(Interpolator.piecewise().until(0.16, Interpolator.constant(parkSegment1Heading)).until(0.28, Interpolator.linear(parkSegment2Start, parkSegment2End)).until(1, Interpolator.tangent));
+        return Paths.curve(shootFlower2, parkControl1, park).heading(Interpolator.piecewise().until(0.0918, Interpolator.constant(parkSegment1Heading)).until(0.2404, Interpolator.linear(parkSegment2Start, parkSegment2End)).until(1, Interpolator.tangent));
     }
 }

@@ -15,6 +15,7 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.Subsystems.FlywheelNectar;
@@ -27,6 +28,7 @@ import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
+@Disabled
 @Autonomous(name = "B- TwoTip Confirmed", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Blue2TipConfirmed extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;

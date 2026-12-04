@@ -47,8 +47,6 @@ public class Tele extends OpMode {
     private double reversePulseEndTime;
     private boolean previousFlywheelButton;
     private boolean previousTransferButton;
-    private boolean previousNectarGateButton;
-    private boolean previousPollenGateButton;
     private boolean previousPushbackRampButton;
     private boolean previousHeadingResetButton;
     private AutoCache.Alliance driveAlliance = AutoCache.Alliance.UNKNOWN;
@@ -94,14 +92,12 @@ public class Tele extends OpMode {
         pollenGateClosed = true;
         pushbackRampDown = false;
         liftTargetRaised = false;
-        previousLiftButton = gamepad2.cross;
+        previousLiftButton = gamepad1.dpad_up;
         previousIntakeButton = false;
         previousReversePulseButton = false;
         reversePulseEndTime = 0.0;
         previousFlywheelButton = gamepad2.dpad_up;
         previousTransferButton = false;
-        previousNectarGateButton = gamepad2.left_bumper;
-        previousPollenGateButton = gamepad2.right_bumper;
         previousPushbackRampButton = false;
         previousHeadingResetButton = false;
         // Blue's existing field directions are correct; red drivers face the opposite way.
@@ -145,7 +141,7 @@ public class Tele extends OpMode {
         boolean transferButton = gamepad2.y;
         boolean nectarGateButton = gamepad2.left_bumper;
         boolean pollenGateButton = gamepad2.right_bumper;
-        boolean liftButton = gamepad2.cross;
+        boolean liftButton = gamepad1.dpad_up;
         boolean pushbackRampButton = gamepad1.a;
         intake.setReverseSpeed(-1);
         double now = getRuntime();
@@ -165,12 +161,8 @@ public class Tele extends OpMode {
             }
         }
         intakeReversed = reverseRequested;
-        if (nectarGateButton && !previousNectarGateButton) {
-            nectarGateClosed = !nectarGateClosed;
-        }
-        if (pollenGateButton && !previousPollenGateButton) {
-            pollenGateClosed = !pollenGateClosed;
-        }
+        nectarGateClosed = !nectarGateButton;
+        pollenGateClosed = !pollenGateButton;
         if (flywheelButton && !previousFlywheelButton) {
             flywheelEnabled = !flywheelEnabled;
         }
@@ -191,8 +183,6 @@ public class Tele extends OpMode {
         previousReversePulseButton = reversePulseButton;
         previousFlywheelButton = flywheelButton;
         previousTransferButton = transferButton;
-        previousNectarGateButton = nectarGateButton;
-        previousPollenGateButton = pollenGateButton;
         previousPushbackRampButton = pushbackRampButton;
         previousLiftButton = liftButton;
 
@@ -263,14 +253,14 @@ public class Tele extends OpMode {
         telemetry.addLine("GP1 B / Circle: reverse 100 ms; LB / L1: hold to reverse");
         telemetry.addData("Reverse intake + transfer", intakeReversed ? "Reversing" : "Inactive");
         telemetry.addData("GP1 A / Cross - Pushback ramp", pushbackRampDown ? "Down" : "Up");
-
-        telemetry.addData("GP2 D-pad Up - Flywheels", flywheelEnabled ? "On" : "Off");
-        telemetry.addData("GP2 LB / L1 - Nectar gate", nectarGateClosed ? "Closed" : "Open");
-        telemetry.addData("GP2 RB / R1 - Pollen gate", pollenGateClosed ? "Closed" : "Open");
-        telemetry.addData("GP2 A / Cross - Lift target", liftTargetRaised ? "Up" : "Down");
+        telemetry.addData("GP1 D-pad Up - Lift target", liftTargetRaised ? "Up" : "Down");
         telemetry.addData("Lift status", lift.getStatus());
         telemetry.addData("Lift encoder (V)", lift.getLastEncoderVoltage());
         telemetry.addData("Lift power", lift.getCommandedPower());
+
+        telemetry.addData("GP2 D-pad Up - Flywheels", flywheelEnabled ? "On" : "Off");
+        telemetry.addData("GP2 LB / L1 (hold) - Nectar gate", nectarGateClosed ? "Closed" : "Open");
+        telemetry.addData("GP2 RB / R1 (hold) - Pollen gate", pollenGateClosed ? "Closed" : "Open");
         telemetry.addData("Robot pose", follower.pose());
         telemetry.addLine("GP1 Options - Reset drive reference (robot facing driver station)");
         telemetry.addData("GP1 RB / R1 - Hold to aim", gamepad1.right_bumper ? "Held" : "Manual turn");

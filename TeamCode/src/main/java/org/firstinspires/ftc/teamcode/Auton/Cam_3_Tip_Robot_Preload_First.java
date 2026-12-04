@@ -27,7 +27,7 @@ import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
-@Autonomous(name = "B- Cam 3Tip Robot Preload First", group = "Blueton", preselectTeleOp = "TeleOp")
+@Autonomous(name = "B- 3Tip Robot Preload First", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Cam_3_Tip_Robot_Preload_First extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;
 
@@ -59,7 +59,7 @@ public class Cam_3_Tip_Robot_Preload_First extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(90.6068, 133.3487, 0);
+    private final Pose start = poseFactory.of(89.8739, 132.3744, 0);
     private final Pose intakeRobot = poseFactory.of(133.1507, 77.2394, 270);
     private final Pose intakeRobotControl1 = poseFactory.of(111.9316, 85.1759, 0);
     private final Pose intakeoffRobot = poseFactory.of(133.0409, 69.6808, 270);
@@ -127,8 +127,8 @@ public class Cam_3_Tip_Robot_Preload_First extends LinearOpMode {
                     transfer.pollenBlock();
                     startFlywheels();
                 }),
-                followToEnd(shootOffRobot()),
-                shoot("Shoot off robot", offRobotShootMs, true)
+                AutoSequences.followWithFirstFlowerDrop(follower, shootOffRobot(), pushbackRamp::down),
+                shoot("Shoot off robot", offRobotShootMs, false)
         );
     }
 

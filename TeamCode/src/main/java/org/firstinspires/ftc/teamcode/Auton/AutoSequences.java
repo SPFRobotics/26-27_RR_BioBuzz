@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.Auton;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
@@ -32,6 +33,16 @@ final class AutoSequences {
 
     static Command followToEnd(Follower follower, Path path) {
         return follow(follower, path).setDone(() -> !follower.isBusy());
+    }
+
+    static Command followWithFirstFlowerDrop(Follower follower, Path path, Runnable lowerRamp) {
+        return parallel(
+                followToEnd(follower, path),
+                sequential(
+                        waitUntil(() -> follower.parametricCompletion() >= 0.5 || !follower.isBusy()),
+                        instant(lowerRamp)
+                )
+        );
     }
 
     static Command shoot(

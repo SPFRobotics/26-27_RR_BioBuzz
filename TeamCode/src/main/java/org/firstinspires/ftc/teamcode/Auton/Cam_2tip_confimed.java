@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.Auton;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.commands.Commands.waitUntil;
+import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -27,18 +29,19 @@ import org.firstinspires.ftc.teamcode.Utilities.LedLights;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
-@Autonomous(name = "B- Cam 2Tip Confirmed", group = "Blueton", preselectTeleOp = "TeleOp")
+@Autonomous(name = "B- TwoTip Confirmed", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Cam_2tip_confimed extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;
+    private static final double CORNER_TRAVEL_RAMP_LOWER_T = 0.7;
 
     public static double pollenRPM = 2700;
     public static double nectarRPM = -6000;
     public static double flywheelSpinupTimeoutMs = 2000;
-    public static double preloadShootMs = 900;
+    public static double preloadShootMs = 1200;
     public static double cornerIntakeMs = 250;
-    public static double cornerShootMs = 900;
-    public static double flowerShootMs = 900;
-    public static double flower2ShootMs = 900;
+    public static double cornerShootMs = 1200;
+    public static double flowerShootMs = 1200;
+    public static double flower2ShootMs = 1200;
     public static double flowerIntakeMs = 2000;
     // Distance to either side of the flower intake pose, in robot-relative inches.
     public static double flowerStrafeInches = 1.5;
@@ -57,7 +60,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(89.8739, 132.3744, 0);
+    private final Pose start = poseFactory.of(89.8739, 133.7744, 0);
     private final Pose intakeCorner = poseFactory.of(132, 132.5472, 0);
     private final Pose shootCorner = poseFactory.of(108.39, 17.03, -138);
     private final Pose shootCornerControl1 = poseFactory.of(114.145, 118.0253, 0);
@@ -80,7 +83,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
     private final Pose intakeFlower2Segment2Start = poseFactory.of(108.6888, 17.4703, 0);
     private final Pose intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 222);
     private final Pose point7Start = poseFactory.of(108.6888, 17.4703, 222);
-    private final Pose point7 = poseFactory.of(126.2686, 22.1673, 180);
+    private final Pose point7 = poseFactory.of(127.2438, 21.2716, 180);
 
     Pose startPose() {
         return start;
@@ -91,7 +94,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
         return sequential(
                 instant(() -> follower.hold(start)),
                 shoot("Shoot 4 preload", preloadShootMs, false),
-                collectAndShoot("corner", intakeCorner(), cornerIntakeMs, shootCorner(), cornerShootMs, true),
+                collectAndShootCorner(),
                 collectAndShootFlower("flower", intakeFlower(), shootFlower(), flowerShootMs, true),
                 // intakeflower2() drives to the 2nd flower; intakeFlower2() returns to the shooting spot.
                 collectAndShootFlower("flower 2", intakeflower2(), intakeFlower2(), flower2ShootMs, false),
@@ -101,27 +104,27 @@ public class Cam_2tip_confimed extends LinearOpMode {
         );
     }
 
-    private Command collectAndShoot(
-            String label,
-            Path pickup,
-            double pickupWaitMs,
-            Path scoring,
-            double shootMs,
-            boolean flowerNext
-    ) {
+    private Command collectAndShootCorner() {
         return sequential(
-                step("Intake " + label, () -> {
+                step("Intake corner", () -> {
                     transfer.pollenBlock();
                     intake.intake();
                 }),
-                followToEnd(pickup),
-                waitMs(pickupWaitMs),
-                step("Shoot " + label + " - travel", () -> {
+                followToEnd(intakeCorner()),
+                waitMs(cornerIntakeMs),
+                step("Shoot corner - travel", () -> {
                     transfer.pollenBlock();
                     startFlywheels();
                 }),
-                followToEnd(scoring),
-                shoot("Shoot " + label, shootMs, flowerNext)
+                parallel(
+                        followToEnd(shootCorner()),
+                        sequential(
+                                waitUntil(() -> follower.parametricCompletion() >= CORNER_TRAVEL_RAMP_LOWER_T
+                                        || !follower.isBusy()),
+                                instant(pushbackRamp::down)
+                        )
+                ),
+                shoot("Shoot corner", cornerShootMs, false)
         );
     }
 
