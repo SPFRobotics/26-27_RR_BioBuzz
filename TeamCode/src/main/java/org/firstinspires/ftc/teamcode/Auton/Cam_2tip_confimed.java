@@ -100,12 +100,12 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 : poseFactory.of(114.145, 118.0253, 0);
         shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
         shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
-        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 222);
+        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 218);
         shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -138);
-        intakeFlowerStart = poseFactory.of(108.39, 17.03, 222);
+        intakeFlowerStart = poseFactory.of(108.39, 17.03, 218);
         intakeFlower = poseFactory.of(95.3641, 14.84, 270);
         shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
-        shootFlower = poseFactory.of(108.4676, 17.0661, 222);
+        shootFlower = poseFactory.of(108.4676, 17.0661, 218);
         intakeflower2 = poseFactory.of(129.76, 94.6641, 0);
         intakeflower2Control1 = alliance == AutoCache.Alliance.RED
                 ? new Pose(22, 44.7527, 0)
@@ -120,8 +120,8 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 : poseFactory.of(110.842, 98.8044, 0);
         intakeFlower2Segment1Heading = poseFactory.of(108.6888, 17.4703, 0);
         intakeFlower2Segment2Start = poseFactory.of(108.6888, 17.4703, 0);
-        intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 222);
-        point7Start = poseFactory.of(108.6888, 17.4703, 222);
+        intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 218);
+        point7Start = poseFactory.of(108.6888, 17.4703, 218);
         point7 = poseFactory.of(127.2438, 21.2716, 180);
     }
 
@@ -133,12 +133,16 @@ public class Cam_2tip_confimed extends LinearOpMode {
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                instant(() -> follower.hold(start)),
+                instant(() -> {
+                    follower.hold(start);
+                    transfer.pollenBlock();
+                    transfer.on();
+                }),
                 shoot("Shoot 4 preload", preloadShootMs, false),
                 collectAndShootCorner(),
-                collectAndShootFlower("flower", intakeFlower(), shootFlower(), flowerShootMs, true),
+                collectAndShootFlower("flower", intakeFlower(), shootFlower(), flowerShootMs, false),
                 // intakeflower2() drives to the 2nd flower; intakeFlower2() returns to the shooting spot.
-                collectAndShootFlower("flower 2", intakeflower2(), intakeFlower2(), flower2ShootMs, false),
+                collectAndShootFlower("flower 2", intakeflower2(), intakeFlower2(), flower2ShootMs, true),
                 step("Park", this::stopMechanisms),
                 followToEnd(path7()),
                 instant(() -> stage = "Complete")
@@ -149,12 +153,14 @@ public class Cam_2tip_confimed extends LinearOpMode {
         return sequential(
                 step("Intake corner", () -> {
                     transfer.pollenBlock();
+                    transfer.on();
                     intake.intake();
                 }),
                 followToEnd(intakeCorner()),
                 waitMs(cornerIntakeMs),
                 step("Shoot corner - travel", () -> {
                     transfer.pollenBlock();
+                    transfer.on();
                     startFlywheels();
                 }),
                 parallel(
@@ -174,11 +180,19 @@ public class Cam_2tip_confimed extends LinearOpMode {
             Path pickup,
             Path scoring,
             double shootMs,
-            boolean flowerNext
+            boolean raiseRampOnReturn
     ) {
+        Command returnDrive = raiseRampOnReturn
+                ? AutoSequences.returnToShootingSpot(
+                        followToEnd(scoring),
+                        returnRampRaiseDelayMs,
+                        pushbackRamp::up
+                )
+                : followToEnd(scoring);
         return sequential(
                 step("Intake " + flower, () -> {
                     transfer.pollenBlock();
+                    transfer.on();
                     intake.intake();
                     pushbackRamp.down();
                 }),
@@ -195,15 +209,12 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 ),
                 step("Return from " + flower, () -> {
                     transfer.pollenBlock();
+                    transfer.on();
                     startFlywheels();
                 }),
-                AutoSequences.returnToShootingSpot(
-                        followToEnd(scoring),
-                        returnRampRaiseDelayMs,
-                        pushbackRamp::up
-                ),
+                returnDrive,
                 instant(intake::stop),
-                shoot("Shoot " + flower, shootMs, flowerNext)
+                shoot("Shoot " + flower, shootMs, false)
         );
     }
 
@@ -312,13 +323,15 @@ public class Cam_2tip_confimed extends LinearOpMode {
 
     private void stopShooting() {
         if (transfer != null) {
-            transfer.off();
             transfer.pollenBlock();
         }
     }
 
     private void stopMechanisms() {
         stopShooting();
+        if (transfer != null) {
+            transfer.off();
+        }
         if (intake != null) {
             intake.stop();
         }

@@ -154,7 +154,7 @@ public class Tele extends OpMode {
         follower.manual(
                 forward,
                 strafe,
-                odomAim.driveTurn(gamepad1.right_bumper, -gamepad1.right_stick_x, driveScale));
+                odomAim.driveTurn(gamepad1.left_bumper, -gamepad1.right_stick_x, driveScale));
         follower.update();
         if (hasFieldPose) {
             AutoCache.save(follower.pose(), driveAlliance);
@@ -174,7 +174,7 @@ public class Tele extends OpMode {
             reversePulseEndTime = now + REVERSE_PULSE_SECONDS;
             intake.setReverseSpeed(-0.5);
         }
-        boolean reverseRequested = gamepad1.left_bumper || now < reversePulseEndTime;
+        boolean reverseRequested = gamepad1.right_bumper || now < reversePulseEndTime;
 
         // Preserve the normal settings throughout reverse, including its release loop.
         if (!reverseRequested && !intakeReversed) {
@@ -275,7 +275,7 @@ public class Tele extends OpMode {
 
     private void addControlTelemetry() {
         telemetry.addData("GP1 X / Square - Intake", intakeEnabled ? "On" : "Off");
-        telemetry.addLine("GP1 B / Circle: reverse 100 ms; LB / L1: hold to reverse");
+        telemetry.addLine("GP1 B / Circle: reverse 100 ms; RB / R1: hold to reverse");
         telemetry.addData("Reverse intake + transfer", intakeReversed ? "Reversing" : "Inactive");
         telemetry.addData("GP1 A / Cross - Pushback ramp", pushbackRampDown ? "Down" : "Up");
         telemetry.addData("GP1 D-pad Up - Lift target", liftTargetRaised ? "Up" : "Down");
@@ -291,7 +291,7 @@ public class Tele extends OpMode {
                 : "UNLOCALIZED (0,0) - run Auto or GP1 D-pad Left(Red)/Right(Blue) in init");
         telemetry.addData("Robot pose", follower.pose());
         telemetry.addLine("GP1 Options - Reset drive reference (robot facing driver station)");
-        telemetry.addData("GP1 RB / R1 - Hold to aim", gamepad1.right_bumper ? "Held" : "Manual turn");
+        telemetry.addData("GP1 LB / L1 - Hold to aim", gamepad1.left_bumper ? "Held" : "Manual turn");
         odomAim.addTelemetry(telemetry);
     }
 

@@ -110,17 +110,17 @@ public class Cam_3Tip_If_partner_has_park extends LinearOpMode {
                 : poseFactory.of(114.145, 118.0253, 0);
         shootCornerSegment1Heading = poseFactory.of(108.39, 17.03, 0);
         shootCornerSegment2Start = poseFactory.of(108.39, 17.03, 0);
-        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 220);
+        shootCornerSegment2End = poseFactory.of(108.39, 17.03, 216);
         shootCornerSegment3Heading = poseFactory.of(108.39, 17.03, -140);
-        intakeFlowerStart = poseFactory.of(108.39, 17.03, 220);
+        intakeFlowerStart = poseFactory.of(108.39, 17.03, 216);
         intakeFlower = poseFactory.of(95.3641, 14.84, 270);
         shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
-        shootFlower = poseFactory.of(108.4676, 17.0661, 220);
+        shootFlower = poseFactory.of(108.4676, 17.0661, 216);
         intakeRobot = poseFactory.of(129.7954, 65.564, 0);
         intakeRobotControl1 = alliance == AutoCache.Alliance.RED
                 ? new Pose(22, 72.7822, 0)
                 : poseFactory.of(110.737, 71.2178, 0);
-        intakeRobotSegment1Start = poseFactory.of(129.7954, 65.564, 220);
+        intakeRobotSegment1Start = poseFactory.of(129.7954, 65.564, 216);
         intakeRobotSegment1End = poseFactory.of(129.7954, 65.564, 0);
         intakeRobotSegment2Heading = poseFactory.of(129.7954, 65.564, 0);
         shootRobotStart = poseFactory.of(129.7954, 65.564, 0);
