@@ -45,6 +45,99 @@ final class AutoSequences {
         );
     }
 
+    static Command followWithRampUpWindow(
+            Follower follower,
+            Path path,
+            double raiseT,
+            double lowerT,
+            Runnable raiseRamp,
+            Runnable lowerRamp
+    ) {
+        return followWithRampUpWindow(
+                follower,
+                path,
+                () -> raiseT,
+                () -> lowerT,
+                raiseRamp,
+                lowerRamp
+        );
+    }
+
+    static Command followWithRampUpWindow(
+            Follower follower,
+            Path path,
+            DoubleSupplier raiseTSupplier,
+            DoubleSupplier lowerTSupplier,
+            Runnable raiseRamp,
+            Runnable lowerRamp
+    ) {
+        return withRampUpWindow(
+                followToEnd(follower, path),
+                follower::parametricCompletion,
+                follower::isBusy,
+                raiseTSupplier,
+                lowerTSupplier,
+                raiseRamp,
+                lowerRamp
+        );
+    }
+
+    static Command withRampUpWindow(
+            Command followPath,
+            DoubleSupplier parametricCompletion,
+            BooleanSupplier isBusy,
+            double raiseT,
+            double lowerT,
+            Runnable raiseRamp,
+            Runnable lowerRamp
+    ) {
+        return withRampUpWindow(
+                followPath,
+                parametricCompletion,
+                isBusy,
+                () -> raiseT,
+                () -> lowerT,
+                raiseRamp,
+                lowerRamp
+        );
+    }
+
+    static Command withRampUpWindow(
+            Command followPath,
+            DoubleSupplier parametricCompletion,
+            BooleanSupplier isBusy,
+            DoubleSupplier raiseTSupplier,
+            DoubleSupplier lowerTSupplier,
+            Runnable raiseRamp,
+            Runnable lowerRamp
+    ) {
+        boolean[] raised = {false};
+        boolean[] lowered = {false};
+
+        Command rampWatcher = Command.build()
+                .setStart(() -> {
+                    raised[0] = false;
+                    lowered[0] = false;
+                })
+                .setExecute(() -> {
+                    double t = parametricCompletion.getAsDouble();
+                    boolean busy = isBusy.getAsBoolean();
+                    double raiseT = raiseTSupplier.getAsDouble();
+                    double lowerT = lowerTSupplier.getAsDouble();
+                    if (!raised[0] && busy && t >= raiseT && t < lowerT) {
+                        raised[0] = true;
+                        raiseRamp.run();
+                    }
+                    if (!lowered[0] && (t >= lowerT || !busy)) {
+                        lowered[0] = true;
+                        lowerRamp.run();
+                    }
+                })
+                .setDone(() -> lowered[0]);
+
+        return parallel(followPath, rampWatcher);
+    }
+
     static Command shoot(
             String name,
             double feedMs,

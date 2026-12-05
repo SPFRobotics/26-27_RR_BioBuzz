@@ -39,6 +39,7 @@ public class Tele extends OpMode {
     private boolean intakeEnabled;
     private boolean intakeReversed;
     private boolean flywheelEnabled;
+    private boolean outtakeReversed;
     private boolean transferEnabled;
     private boolean nectarGateClosed = true;
     private boolean pollenGateClosed = true;
@@ -109,6 +110,7 @@ public class Tele extends OpMode {
     public void start() {
         intakeEnabled = false;
         intakeReversed = false;
+        outtakeReversed = false;
         transferEnabled = false;
         nectarGateClosed = true;
         pollenGateClosed = true;
@@ -163,6 +165,7 @@ public class Tele extends OpMode {
         boolean intakeButton = gamepad1.square;
         boolean reversePulseButton = gamepad1.circle;
         boolean flywheelButton = gamepad2.dpad_up;
+        boolean outtakeReverseButton = gamepad2.touchpad;
         boolean transferButton = gamepad2.y;
         boolean nectarGateButton = gamepad2.left_bumper;
         boolean pollenGateButton = gamepad2.right_bumper;
@@ -186,6 +189,7 @@ public class Tele extends OpMode {
             }
         }
         intakeReversed = reverseRequested;
+        outtakeReversed = outtakeReverseButton;
         nectarGateClosed = !nectarGateButton;
         pollenGateClosed = !pollenGateButton;
         if (flywheelButton && !previousFlywheelButton) {
@@ -257,7 +261,10 @@ public class Tele extends OpMode {
     }
 
     private void updateFlywheels(double distance) {
-        if (flywheelEnabled && Double.isFinite(distance) && distance >= 0.0) {
+        if (outtakeReversed) {
+            pollenWheel.setPower(-1.0);
+            nectarWheel.setPower(-1.0);
+        } else if (flywheelEnabled && Double.isFinite(distance) && distance >= 0.0) {
             pollenWheel.runAtRPM(2700);
             nectarWheel.runAtRPM(3525);
         } else {
@@ -283,7 +290,8 @@ public class Tele extends OpMode {
         telemetry.addData("Lift encoder (V)", lift.getLastEncoderVoltage());
         telemetry.addData("Lift power", lift.getCommandedPower());
 
-        telemetry.addData("GP2 D-pad Up - Flywheels", flywheelEnabled ? "On" : "Off");
+        telemetry.addData("GP2 D-pad Up - Flywheels", outtakeReversed ? "Reverse (-1.0)" : (flywheelEnabled ? "On" : "Off"));
+        telemetry.addData("GP2 Touchpad (hold) - Reverse outtake", outtakeReversed ? "Reversing (-1.0)" : "Inactive");
         telemetry.addData("GP2 LB / L1 (hold) - Nectar gate", nectarGateClosed ? "Closed" : "Open");
         telemetry.addData("GP2 RB / R1 (hold) - Pollen gate", pollenGateClosed ? "Closed" : "Open");
         telemetry.addData("Odom pose", hasFieldPose
@@ -304,6 +312,7 @@ public class Tele extends OpMode {
         intakeReversed = false;
         reversePulseEndTime = 0.0;
         flywheelEnabled = false;
+        outtakeReversed = false;
         transferEnabled = false;
         nectarGateClosed = true;
         pollenGateClosed = true;

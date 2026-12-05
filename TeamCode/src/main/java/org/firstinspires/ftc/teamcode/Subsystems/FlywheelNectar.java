@@ -49,6 +49,8 @@ public class FlywheelNectar {
     private final ElapsedTime controlTimer = new ElapsedTime();
     private final NavigableMap<Double, Double> rpmTable = new TreeMap<>();
     private double targetRPM = 0.0;
+    private boolean manualPowerMode = false;
+    private double manualPower = 0.0;
     private double integral = 0.0;
     private double previousError = 0.0;
     private boolean hasPreviousError = false;
@@ -103,10 +105,24 @@ public void runAtDistance(double distance) {
             stop();
             return;
         }
-        if (targetRPM == 0.0) {
+        if (targetRPM == 0.0 || manualPowerMode) {
             resetController();
         }
+        manualPowerMode = false;
+        manualPower = 0.0;
         targetRPM = rpm;
+    }
+
+    public void setPower(double power) {
+        if (!Double.isFinite(power)) {
+            stop();
+            return;
+        }
+        targetRPM = 0.0;
+        manualPowerMode = true;
+        manualPower = Range.clip(power, -1.0, 1.0);
+        resetController();
+        motor.setPower(manualPower);
     }
 
     public double getRPM() {
@@ -127,6 +143,10 @@ public void runAtDistance(double distance) {
 
     // manual PID FTC PID sucks
     public void update() {
+        if (manualPowerMode) {
+            motor.setPower(manualPower);
+            return;
+        }
         if (targetRPM == 0.0) {
             stop();
             return;
@@ -154,6 +174,8 @@ public void runAtDistance(double distance) {
     //run on stop duh
     public void stop() {
         targetRPM = 0.0;
+        manualPowerMode = false;
+        manualPower = 0.0;
         motor.setPower(0.0);
         resetController();
     }
