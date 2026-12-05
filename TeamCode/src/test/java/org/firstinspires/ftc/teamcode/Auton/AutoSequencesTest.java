@@ -251,6 +251,179 @@ public class AutoSequencesTest {
     }
 
     @Test
+    public void rampUpWindowRaisesAtStartTAndLowersAtEndTWithoutChatter() {
+        List<String> events = new ArrayList<>();
+        double[] t = {0.0};
+        AtomicBoolean busy = new AtomicBoolean(false);
+
+        Command fakeFollow = Command.build()
+                .setStart(() -> {
+                    t[0] = 0.0;
+                    busy.set(true);
+                })
+                .setDone(() -> !busy.get());
+
+        Command cmd = AutoSequences.withRampUpWindow(
+                fakeFollow,
+                () -> t[0],
+                busy::get,
+                0.1,
+                0.85,
+                () -> events.add("rampUp"),
+                () -> events.add("rampDown")
+        );
+
+        Scheduler.schedule(cmd);
+        // Before t = 0.1: stays down.
+        t[0] = 0.0;
+        Scheduler.execute();
+        t[0] = 0.09;
+        Scheduler.execute();
+        assertTrue(events.isEmpty());
+
+        // At t = 0.1: raises once and stays up even if t jitters or advances inside [0.1, 0.85).
+        t[0] = 0.1;
+        Scheduler.execute();
+        t[0] = 0.08;
+        Scheduler.execute();
+        t[0] = 0.5;
+        Scheduler.execute();
+        t[0] = 0.84;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp"), events);
+
+        // At t = 0.85: lowers once and stays down until path finishes.
+        t[0] = 0.85;
+        Scheduler.execute();
+        t[0] = 0.83;
+        Scheduler.execute();
+        t[0] = 1.0;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp", "rampDown"), events);
+        assertTrue(Scheduler.isRunning(cmd));
+
+        busy.set(false);
+        for (int i = 0; i < 5 && (Scheduler.isScheduled(cmd) || Scheduler.isRunning(cmd)); i++) {
+            Scheduler.execute();
+        }
+        assertFalse(Scheduler.isRunning(cmd));
+        assertEquals(Arrays.asList("rampUp", "rampDown"), events);
+    }
+
+    @Test
+    public void rampUpWindowLowersOnEarlyFinishAndSkipsRaiseWhenPastLowerT() {
+        // Early finish inside [0.1, 0.85) must lower the ramp and finish cleanly.
+        List<String> earlyEvents = new ArrayList<>();
+        double[] t = {0.0};
+        AtomicBoolean busy = new AtomicBoolean(false);
+        Command earlyFollow = Command.build()
+                .setStart(() -> {
+                    t[0] = 0.0;
+                    busy.set(true);
+                })
+                .setDone(() -> !busy.get());
+
+        Command earlyCmd = AutoSequences.withRampUpWindow(
+                earlyFollow,
+                () -> t[0],
+                busy::get,
+                0.1,
+                0.85,
+                () -> earlyEvents.add("rampUp"),
+                () -> earlyEvents.add("rampDown")
+        );
+
+        Scheduler.schedule(earlyCmd);
+        Scheduler.execute();
+        t[0] = 0.2;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp"), earlyEvents);
+
+        busy.set(false);
+        for (int i = 0; i < 5 && (Scheduler.isScheduled(earlyCmd) || Scheduler.isRunning(earlyCmd)); i++) {
+            Scheduler.execute();
+        }
+        assertFalse(Scheduler.isRunning(earlyCmd));
+        assertEquals(Arrays.asList("rampUp", "rampDown"), earlyEvents);
+
+        // Jumping past 0.85 before raising must not spuriously raise the ramp.
+        List<String> jumpEvents = new ArrayList<>();
+        Command jumpFollow = Command.build()
+                .setStart(() -> {
+                    t[0] = 0.0;
+                    busy.set(true);
+                })
+                .setDone(() -> !busy.get());
+
+        Command jumpCmd = AutoSequences.withRampUpWindow(
+                jumpFollow,
+                () -> t[0],
+                busy::get,
+                0.1,
+                0.85,
+                () -> jumpEvents.add("rampUp"),
+                () -> jumpEvents.add("rampDown")
+        );
+
+        Scheduler.schedule(jumpCmd);
+        Scheduler.execute();
+        t[0] = 0.9;
+        Scheduler.execute();
+        busy.set(false);
+        for (int i = 0; i < 5 && (Scheduler.isScheduled(jumpCmd) || Scheduler.isRunning(jumpCmd)); i++) {
+            Scheduler.execute();
+        }
+        assertFalse(Scheduler.isRunning(jumpCmd));
+        assertEquals(Arrays.asList("rampDown"), jumpEvents);
+    }
+
+    @Test
+    public void rampUpWindowUsesLiveThresholdSuppliers() {
+        List<String> events = new ArrayList<>();
+        double[] t = {0.0};
+        double[] lowerT = {0.85};
+        AtomicBoolean busy = new AtomicBoolean(false);
+        Command fakeFollow = Command.build()
+                .setStart(() -> {
+                    t[0] = 0.0;
+                    busy.set(true);
+                })
+                .setDone(() -> !busy.get());
+
+        Command cmd = AutoSequences.withRampUpWindow(
+                fakeFollow,
+                () -> t[0],
+                busy::get,
+                () -> 0.1,
+                () -> lowerT[0],
+                () -> events.add("rampUp"),
+                () -> events.add("rampDown")
+        );
+
+        // Update threshold after command construction (e.g. via FTC Dashboard @Config).
+        lowerT[0] = 0.4;
+
+        Scheduler.schedule(cmd);
+        t[0] = 0.1;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp"), events);
+
+        t[0] = 0.39;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp"), events);
+
+        t[0] = 0.4;
+        Scheduler.execute();
+        assertEquals(Arrays.asList("rampUp", "rampDown"), events);
+
+        busy.set(false);
+        for (int i = 0; i < 5 && (Scheduler.isScheduled(cmd) || Scheduler.isRunning(cmd)); i++) {
+            Scheduler.execute();
+        }
+        assertFalse(Scheduler.isRunning(cmd));
+    }
+
+    @Test
     public void cam2TipConfirmedStartHeadingAndPathsAreValidAndContinuous() {
         Cam_2tip_confimed auto = new Cam_2tip_confimed();
         assertEquals(0.0, auto.startPose().heading(), 1e-9);
@@ -264,6 +437,63 @@ public class AutoSequencesTest {
                 auto.intakeflower2(),
                 auto.intakeFlower2(),
                 auto.path7()
+        );
+    }
+
+    private static double wrappedAngleError(double a, double b) {
+        return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+    }
+
+    @Test
+    public void cam2TipConfirmedParkStartHeadingAndPathsAreValidAndContinuous() {
+        Cam_2tip_confirmedPark auto = new Cam_2tip_confirmedPark();
+        assertEquals(0.0, auto.startPose().heading(), 1e-9);
+        Path intakeFlower2 = auto.intakeFlower2();
+        Path path7 = auto.path7();
+        Path path8 = auto.path8();
+        assertContinuousChain(
+                "Cam_2tip_confirmedPark",
+                auto.startPose(),
+                auto.intakeCorner(),
+                auto.shootCorner(),
+                auto.intakeFlower(),
+                auto.shootFlower(),
+                auto.intakeflower2(),
+                intakeFlower2,
+                path7,
+                path8
+        );
+        assertEquals(0.0, wrappedAngleError(intakeFlower2.get(1.0).heading(), path7.get(0.0).heading()), 1e-6);
+        assertEquals(0.0, wrappedAngleError(path7.get(1.0).heading(), path8.get(0.0).heading()), 1e-6);
+        Pose finalPose = path8.get(1.0);
+        assertEquals(133.7912, finalPose.x(), 1e-3);
+        assertEquals(49.5931, finalPose.y(), 1e-3);
+        assertEquals(0.0, wrappedAngleError(finalPose.heading(), Math.toRadians(270.0)), 1e-6);
+    }
+
+    @Test
+    public void cam2TipFlower2RampRaiseTMatchesFivePercentPathCompletion() {
+        Cam_2tip_confimed blueConfirmed = new Cam_2tip_confimed();
+        RedCamTwoTipConfirmed redConfirmed = new RedCamTwoTipConfirmed();
+        Cam_2tip_confirmedPark bluePark = new Cam_2tip_confirmedPark();
+
+        assertTrue(Cam_2tip_confimed.flower2TravelRampRaiseT < Cam_2tip_confimed.flower2TravelRampLowerT);
+        assertTrue(Cam_2tip_confirmedPark.flower2TravelRampRaiseT < Cam_2tip_confirmedPark.flower2TravelRampLowerT);
+
+        assertEquals(
+                0.05,
+                blueConfirmed.intakeflower2().curve.pathCompletion(Cam_2tip_confimed.flower2TravelRampRaiseT),
+                0.005
+        );
+        assertEquals(
+                0.05,
+                redConfirmed.intakeflower2().curve.pathCompletion(Cam_2tip_confimed.flower2TravelRampRaiseT),
+                0.005
+        );
+        assertEquals(
+                0.05,
+                bluePark.intakeflower2().curve.pathCompletion(Cam_2tip_confirmedPark.flower2TravelRampRaiseT),
+                0.005
         );
     }
 

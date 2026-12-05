@@ -32,7 +32,11 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 @Autonomous(name = "B- TwoTip Confirmed", group = "Blueton", preselectTeleOp = "TeleOp")
 public class Cam_2tip_confimed extends LinearOpMode {
     private static final double LED_CYCLE_SECONDS = 10.0;
-    private static final double CORNER_TRAVEL_RAMP_LOWER_T = 0.7;
+
+    public static double cornerTravelRampLowerT = 0.7;
+    // ~5% arc-length completion on intakeflower2() (~4.96% Blue, ~5.23% Red).
+    public static double flower2TravelRampRaiseT = 0.026;
+    public static double flower2TravelRampLowerT = 0.35;
 
     public static double pollenRPM = 2700;
     public static double nectarRPM = -6000;
@@ -106,7 +110,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
         intakeFlower = poseFactory.of(95.3641, 14.84, 270);
         shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
         shootFlower = poseFactory.of(108.4676, 17.0661, 218);
-        intakeflower2 = poseFactory.of(129.76, 94.6641, 0);
+        intakeflower2 = poseFactory.of(127.76, 94.6641, 0);
         intakeflower2Control1 = alliance == AutoCache.Alliance.RED
                 ? new Pose(22, 44.7527, 0)
                 : poseFactory.of(110.6325, 99.2473, 0);
@@ -140,9 +144,22 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 }),
                 shoot("Shoot 4 preload", preloadShootMs, false),
                 collectAndShootCorner(),
-                collectAndShootFlower("flower", intakeFlower(), shootFlower(), flowerShootMs, false),
+                collectAndShootFlower("flower", followToEnd(intakeFlower()), shootFlower(), flowerShootMs, false),
                 // intakeflower2() drives to the 2nd flower; intakeFlower2() returns to the shooting spot.
-                collectAndShootFlower("flower 2", intakeflower2(), intakeFlower2(), flower2ShootMs, true),
+                collectAndShootFlower(
+                        "flower 2",
+                        AutoSequences.followWithRampUpWindow(
+                                follower,
+                                intakeflower2(),
+                                () -> flower2TravelRampRaiseT,
+                                () -> flower2TravelRampLowerT,
+                                pushbackRamp::up,
+                                pushbackRamp::down
+                        ),
+                        intakeFlower2(),
+                        flower2ShootMs,
+                        true
+                ),
                 step("Park", this::stopMechanisms),
                 followToEnd(path7()),
                 instant(() -> stage = "Complete")
@@ -166,7 +183,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 parallel(
                         followToEnd(shootCorner()),
                         sequential(
-                                waitUntil(() -> follower.parametricCompletion() >= CORNER_TRAVEL_RAMP_LOWER_T
+                                waitUntil(() -> follower.parametricCompletion() >= cornerTravelRampLowerT
                                         || !follower.isBusy()),
                                 instant(pushbackRamp::down)
                         )
@@ -177,7 +194,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
 
     private Command collectAndShootFlower(
             String flower,
-            Path pickup,
+            Command pickupDrive,
             Path scoring,
             double shootMs,
             boolean raiseRampOnReturn
@@ -196,7 +213,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
                     intake.intake();
                     pushbackRamp.down();
                 }),
-                followToEnd(pickup),
+                pickupDrive,
                 AutoSequences.intakeAtFlower(
                         flower,
                         follower,
@@ -265,6 +282,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
                 telemetry.addData("Nectar RPM", nectarWheel.getRPM());
 
                 if (follower.currentPath() != null) {
+                    telemetry.addData("Current path T", follower.parametricCompletion());
                     telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
                     telemetry.addData("Path number", follower.pathIndex());
                 }
