@@ -110,7 +110,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
         intakeFlower = poseFactory.of(95.3641, 14.84, 270);
         shootFlowerStart = poseFactory.of(95.3641, 14.84, 270);
         shootFlower = poseFactory.of(108.4676, 17.0661, 218);
-        intakeflower2 = poseFactory.of(127.76, 94.6641, 0);
+        intakeflower2 = poseFactory.of(128.25, 94.6641, 0);
         intakeflower2Control1 = alliance == AutoCache.Alliance.RED
                 ? new Pose(22, 44.7527, 0)
                 : poseFactory.of(110.6325, 99.2473, 0);
@@ -126,7 +126,7 @@ public class Cam_2tip_confimed extends LinearOpMode {
         intakeFlower2Segment2Start = poseFactory.of(108.6888, 17.4703, 0);
         intakeFlower2Segment2End = poseFactory.of(108.6888, 17.4703, 218);
         point7Start = poseFactory.of(108.6888, 17.4703, 218);
-        point7 = poseFactory.of(127.2438, 21.2716, 180);
+        point7 = poseFactory.of(128.5, 21.2716, 180);
     }
 
 
