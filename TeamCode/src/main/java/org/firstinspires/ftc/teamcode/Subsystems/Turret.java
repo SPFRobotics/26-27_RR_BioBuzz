@@ -59,7 +59,7 @@ public final class Turret {
     public static double sideHysteresisInches = 3.0;
 
     private static final double FIELD_CENTER = 72.0;
-    private static final double ENCODER_TICKS_PER_REV = 8192.0;
+    public static final double ENCODER_TICKS_PER_REV = 8192.0;
 
     public enum Cell { AUDIENCE, FAR }
 
@@ -126,8 +126,8 @@ public final class Turret {
                 },
                 servo1::setPower, servo2::setPower, System::nanoTime);
     }
-    Turret(Params params, Alliance alliance, IntSupplier readTicks, Runnable resetTicks,
-           DoubleConsumer servo1, DoubleConsumer servo2, LongSupplier clock) {
+    public Turret(Params params, Alliance alliance, IntSupplier readTicks, Runnable resetTicks,
+                  DoubleConsumer servo1, DoubleConsumer servo2, LongSupplier clock) {
         this.params = params;
         this.alliance = alliance != null ? alliance : Alliance.UNKNOWN;
         this.readTicks = readTicks;
@@ -313,7 +313,7 @@ public final class Turret {
     }
 
     /** Wraps to (-180, 180]. */
-    static double wrapDegrees(double degrees) {
+    public static double wrapDegrees(double degrees) {
         double wrapped = degrees % 360.0;
         if (wrapped > 180.0) return wrapped - 360.0;
         if (wrapped <= -180.0) return wrapped + 360.0;
