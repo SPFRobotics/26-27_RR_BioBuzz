@@ -7,21 +7,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TurretTest {
-    private static final double TICKS_PER_DEGREE = 8192.0 / 360.0;
     private static final double LOOP_SECONDS = 0.02;
+
+    private static double voltageForDegrees(double degrees) {
+        double wrapped = ((degrees % 360.0) + 360.0) % 360.0;
+        return wrapped / 360.0 * Turret.ENCODER_MAX_VOLTAGE;
+    }
 
     private static class Fixture {
         final Turret.Params params;
         final Turret turret;
-        int ticks;
-        int resets;
+        double physicalDegrees;
+        double voltage;
         double power1 = Double.NaN;
         double power2 = Double.NaN;
         long nanos;
 
         Fixture(Turret.Params params, Alliance alliance) {
             this.params = params;
-            turret = new Turret(params, alliance, () -> ticks, () -> { ticks = 0; resets++; },
+            turret = new Turret(params, alliance, () -> voltage,
                     p -> power1 = p, p -> power2 = p, () -> nanos);
         }
 
@@ -37,7 +41,8 @@ public class TurretTest {
         }
 
         void turnTo(double degrees) {
-            ticks = (int) Math.round(degrees * TICKS_PER_DEGREE);
+            physicalDegrees = degrees;
+            voltage = voltageForDegrees(degrees);
         }
 
         void update(Pose pose) {
@@ -47,11 +52,10 @@ public class TurretTest {
 
         // Model the servos turning the turret counter-clockwise at 300 deg/s per unit power.
         void drive(Pose pose, int loops) {
-            double degrees = ticks / TICKS_PER_DEGREE;
             for (int i = 0; i < loops; i++) {
                 update(pose);
-                degrees += power1 * 300.0 * LOOP_SECONDS;
-                turnTo(degrees);
+                physicalDegrees += power1 * 300.0 * LOOP_SECONDS;
+                voltage = voltageForDegrees(physicalDegrees);
             }
         }
     }
@@ -261,7 +265,7 @@ public class TurretTest {
         f.drive(pose(100, 110, 0), 100);
         assertTrue(f.turret.isAimed());
         // It kept going counter-clockwise past 180 rather than unwinding through zero.
-        assertEquals(190, f.ticks / TICKS_PER_DEGREE, f.params.toleranceDegrees);
+        assertEquals(190, f.physicalDegrees, f.params.toleranceDegrees);
         assertEquals(-170, f.turret.getAngleDegrees(), f.params.toleranceDegrees);
     }
 
@@ -330,47 +334,106 @@ public class TurretTest {
         assertEquals(-f.power1, f.power2, 0);
     }
 
-    @Test public void encoderDirectionAndGearingScaleTheAngle() {
+    @Test public void encoderDirectionAndHomeVoltageComputeAbsoluteAngle() {
         Fixture f = Fixture.nectar(Alliance.BLUE);
-        f.ticks = 2048;
+        f.voltage = 0.825; // 1/4 of 3.3 V = +90 deg
         f.update(pose(100, 110, 0));
         assertEquals(90, f.turret.getAngleDegrees(), 1e-9);
 
-        f.params.encoderRevsPerTurretRev = 4;
-        f.update(pose(100, 110, 0));
-        assertEquals(22.5, f.turret.getAngleDegrees(), 1e-9);
-
         f.params.encoderReversed = true;
         f.update(pose(100, 110, 0));
-        assertEquals(-22.5, f.turret.getAngleDegrees(), 1e-9);
-    }
+        assertEquals(-90, f.turret.getAngleDegrees(), 1e-9);
 
-    @Test public void zeroResetsTheHubCountToTheHomeAngle() {
-        Fixture f = Fixture.nectar(Alliance.BLUE);
-        f.params.homeAngleDegrees = -90;
-        f.turnTo(37);
+        // Non-zero home voltage wraps seamlessly across the 0 V <-> 3.3 V seam.
+        f.params.encoderReversed = false;
+        f.params.homeVoltage = 2.475; // 270 deg raw is home
+        f.voltage = 0.0; // +90 deg CCW past 2.475 V across the 3.3 V seam
         f.update(pose(100, 110, 0));
-        assertEquals(-53, f.turret.getAngleDegrees(), 0.05);
-        assertEquals(0, f.resets);
+        assertEquals(90, f.turret.getAngleDegrees(), 1e-9);
 
-        f.turret.zero();
-        assertEquals(1, f.resets);
-        assertEquals(0, f.ticks);
+        f.voltage = 1.65; // -90 deg CW behind 2.475 V
+        f.update(pose(100, 110, 0));
         assertEquals(-90, f.turret.getAngleDegrees(), 1e-9);
     }
 
-    @Test public void aNewOpModeKeepsTheAngleBecauseConstructionNeverResetsTheEncoder() {
-        Fixture auto = Fixture.nectar(Alliance.BLUE);
+    @Test public void crossingTheAnalogSeamSpinsContinuouslyForever() {
+        Fixture f = Fixture.nectar(Alliance.BLUE);
+        f.params.homeVoltage = 0.0;
+        // Start at 350 deg (~3.208 V) and command +20 deg across the 3.3 V -> 0 V seam to +10 deg.
+        f.turnTo(350);
+        f.turret.holdAngle(10);
+        f.update(pose(100, 110, 0));
+        assertEquals(-10, f.turret.getAngleDegrees(), 1e-6);
+        assertEquals(20, f.turret.getErrorDegrees(), 1e-6);
+        assertTrue(f.power1 > 0);
+
+        f.drive(pose(100, 110, 0), 100);
+        assertTrue(f.turret.isAimed());
+        assertEquals(370, f.physicalDegrees, f.params.toleranceDegrees);
+        assertEquals(10, f.turret.getAngleDegrees(), f.params.toleranceDegrees);
+    }
+
+    @Test public void zeroCapturesCurrentVoltageAsHomeAngleAndRejectsInvalidVoltage() {
+        Fixture f = Fixture.nectar(Alliance.BLUE);
+        f.params.homeAngleDegrees = -90;
+        f.voltage = 1.234;
+        assertTrue(f.turret.zero());
+        assertEquals(1.234, f.params.homeVoltage, 1e-9);
+        assertEquals(-90, f.turret.getAngleDegrees(), 1e-9);
+
+        // Moving +0.825 V (+90 deg) from captured home moves from -90 deg to 0 deg.
+        f.voltage = 1.234 + 0.825;
+        f.update(pose(100, 110, 0));
+        assertEquals(0, f.turret.getAngleDegrees(), 1e-9);
+
+        // Invalid voltage must fail zero() without corrupting homeVoltage.
+        f.voltage = 3.5;
+        assertFalse(f.turret.zero());
+        assertEquals(1.234, f.params.homeVoltage, 1e-9);
+    }
+
+    @Test public void aNewOpModeKnowsAbsoluteAngleWithoutZeroing() {
+        Turret.Params calibrated = new Turret.Params("Nectar",
+                Turret.NECTAR.forwardOffsetInches, Turret.NECTAR.leftOffsetInches);
+        calibrated.homeVoltage = 0.825;
+
+        Fixture auto = new Fixture(calibrated, Alliance.BLUE);
         auto.turret.holdAngle(-90);
         auto.drive(pose(100, 110, 0), 100);
         assertTrue(auto.turret.isAimed());
 
-        Fixture teleOp = Fixture.nectar(Alliance.BLUE);
-        teleOp.ticks = auto.ticks;
+        // A fresh Turret with the same homeVoltage immediately knows the absolute angle.
+        Fixture teleOp = new Fixture(calibrated, Alliance.BLUE);
+        teleOp.voltage = auto.voltage;
         teleOp.update(pose(100, 110, 0));
-        assertEquals(0, teleOp.resets);
         assertEquals(auto.turret.getAngleDegrees(), teleOp.turret.getAngleDegrees(), 1e-9);
         assertEquals(0, teleOp.power1, 0);
+    }
+
+    @Test public void invalidAnalogVoltageStopsServosAndEndpointMarginClampsCleanly() {
+        // Endpoint margin (-50 mV .. +50 mV past [0, 3.3] V) clamps cleanly to 0 deg.
+        assertEquals(0, Turret.voltageToAngleDegrees(-0.02, 0.0, 0.0, false), 1e-9);
+        assertEquals(0, Turret.voltageToAngleDegrees(3.33, 0.0, 0.0, false), 1e-9);
+
+        for (double badVoltage : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -0.1, 3.4}) {
+            Fixture f = Fixture.nectar(Alliance.BLUE);
+            f.turret.holdAngle(90);
+            f.voltage = 0.0;
+            f.update(pose(100, 110, 0));
+            assertTrue(f.power1 > 0);
+
+            f.voltage = badVoltage;
+            f.update(pose(100, 110, 0));
+            assertEquals(0, f.power1, 0);
+            assertEquals(0, f.power2, 0);
+            assertFalse(f.turret.isAimed());
+            assertTrue(Double.isNaN(f.turret.getAngleDegrees()));
+
+            // Valid voltage resumes cleanly.
+            f.voltage = 0.0;
+            f.update(pose(100, 110, 0));
+            assertTrue(f.power1 > 0);
+        }
     }
 
     @Test public void aBadPoseStopsTheServosInsteadOfSendingThemNaN() {
@@ -416,8 +479,12 @@ public class TurretTest {
         f.update(pose(100, 110, 0));
         assertEquals(1, f.power1, 0);
 
-        f.params.encoderRevsPerTurretRev = 0;
-        f.ticks = 100;
+        f.params.homeVoltage = Double.NaN;
+        f.update(pose(100, 110, 0));
+        assertEquals(0, f.power1, 0);
+        assertEquals(0, f.power2, 0);
+
+        f.params.homeVoltage = 5.0;
         f.update(pose(100, 110, 0));
         assertEquals(0, f.power1, 0);
         assertEquals(0, f.power2, 0);

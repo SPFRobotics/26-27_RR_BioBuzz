@@ -45,14 +45,22 @@ public class TurretTestBenchTest {
     }
 
     @Test
-    public void ticksToUnwrappedDegreesScalesReversesAndRejectsInvalidRatio() {
-        assertEquals(360.0, TurretTestBench.ticksToUnwrappedDegrees(8192, 0.0, 1.0, false), 1e-9);
-        assertEquals(720.0, TurretTestBench.ticksToUnwrappedDegrees(16384, 0.0, 1.0, false), 1e-9);
-        assertEquals(90.0, TurretTestBench.ticksToUnwrappedDegrees(8192, 0.0, 4.0, false), 1e-9);
-        assertEquals(-180.0, TurretTestBench.ticksToUnwrappedDegrees(8192, -90.0, 4.0, true), 1e-9);
-        assertTrue(Double.isNaN(TurretTestBench.ticksToUnwrappedDegrees(100, 0.0, 0.0, false)));
-        assertTrue(Double.isNaN(TurretTestBench.ticksToUnwrappedDegrees(100, 0.0, -2.0, false)));
-        assertTrue(Double.isNaN(TurretTestBench.ticksToUnwrappedDegrees(100, 0.0, Double.NaN, false)));
+    public void unwrapNextDegreesTracksContinuousMultiTurnMotionWithoutDrift() {
+        double unwrapped = 170.0;
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, -175.0); // +15 deg CCW across 180
+        assertEquals(185.0, unwrapped, 1e-9);
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, 175.0); // -10 deg CW back across 180
+        assertEquals(175.0, unwrapped, 1e-9);
+        // Full 360+ continuous spin in 90-degree steps.
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, -95.0);
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, -5.0);
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, 85.0);
+        unwrapped = TurretTestBench.unwrapNextDegrees(unwrapped, 175.0);
+        assertEquals(535.0, unwrapped, 1e-9);
+
+        // Invalid wrapped sample yields NaN; recovering re-anchors to the valid wrapped angle.
+        assertTrue(Double.isNaN(TurretTestBench.unwrapNextDegrees(unwrapped, Double.NaN)));
+        assertEquals(45.0, TurretTestBench.unwrapNextDegrees(Double.NaN, 45.0), 1e-9);
     }
 
     @Test
@@ -190,14 +198,12 @@ public class TurretTestBenchTest {
         params.kV = kV;
         params.toleranceDegrees = 1.0;
 
-        final double ticksPerDeg = Turret.ENCODER_TICKS_PER_REV / 360.0;
         final double[] state = {0.0, 0.0}; // [degrees, commandedPower]
         final long[] clock = {0L};
         Turret turret = new Turret(
                 params,
                 Alliance.BLUE,
-                () -> (int) Math.round(state[0] * ticksPerDeg),
-                () -> state[0] = 0.0,
+                () -> (((state[0] % 360.0) + 360.0) % 360.0) / 360.0 * Turret.ENCODER_MAX_VOLTAGE,
                 p -> state[1] = p,
                 p -> {},
                 () -> clock[0]);

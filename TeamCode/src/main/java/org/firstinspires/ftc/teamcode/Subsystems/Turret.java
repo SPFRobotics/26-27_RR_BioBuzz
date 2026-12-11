@@ -2,17 +2,15 @@ package org.firstinspires.ftc.teamcode.Subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.math.Pose;
-import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
 
-import java.util.List;
 import java.util.function.DoubleConsumer;
-import java.util.function.IntSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.LongSupplier;
 
 /** Odometry-based hive aiming. Angles are robot-relative, positive counter-clockwise. */
@@ -24,9 +22,10 @@ public final class Turret {
         // Turret position relative to robot center.
         public double forwardOffsetInches;
         public double leftOffsetInches;
+        // Raw Axon analog voltage (0..3.3 V) when pointing at homeAngleDegrees.
+        public double homeVoltage = 0.0;
         public double homeAngleDegrees = 0.0;
         public double aimTrimDegrees = 0.0;
-        public double encoderRevsPerTurretRev = 1.0;
         public boolean encoderReversed = false;
         // Positive power should turn both servos counter-clockwise.
         public boolean servo1Reversed = false;
@@ -59,7 +58,9 @@ public final class Turret {
     public static double sideHysteresisInches = 3.0;
 
     private static final double FIELD_CENTER = 72.0;
-    public static final double ENCODER_TICKS_PER_REV = 8192.0;
+    public static final double ENCODER_MAX_VOLTAGE = 3.3;
+    // Allow 50 mV of endpoint measurement error, then clamp to the nominal [0, 3.3] V range.
+    public static final double ENCODER_VOLTAGE_MARGIN = 0.05;
 
     public enum Cell { AUDIENCE, FAR }
 
@@ -67,8 +68,7 @@ public final class Turret {
 
     private final Params params;
     private final Alliance alliance;
-    private final IntSupplier readTicks;
-    private final Runnable resetTicks;
+    private final DoubleSupplier readVoltage;
     private final DoubleConsumer servo1;
     private final DoubleConsumer servo2;
     private final LongSupplier clock;
@@ -83,7 +83,8 @@ public final class Turret {
     private double distanceInches = Double.NaN;
     private double hiveAimDegrees = Double.NaN;
 
-    private double angleDegrees;
+    private double lastEncoderVoltage = Double.NaN;
+    private double angleDegrees = Double.NaN;
     private double targetDegrees = Double.NaN;
     private double errorDegrees = Double.NaN;
     private double power;
@@ -92,46 +93,30 @@ public final class Turret {
     private double previousError;
     private long previousNanos;
 
-    public static Turret nectar(HardwareMap hardwareMap, String encoderPortName, Alliance alliance) {
+    public static Turret nectar(HardwareMap hardwareMap, String encoderName, Alliance alliance) {
         return new Turret(hardwareMap, NECTAR, "nectarTurret1", "nectarTurret2",
-                encoderPortName, alliance);
+                encoderName, alliance);
     }
 
-    public static Turret pollen(HardwareMap hardwareMap, String encoderPortName, Alliance alliance) {
+    public static Turret pollen(HardwareMap hardwareMap, String encoderName, Alliance alliance) {
         return new Turret(hardwareMap, POLLEN, "pollenTurret1", "pollenTurret2",
-                encoderPortName, alliance);
+                encoderName, alliance);
     }
 
     public Turret(HardwareMap hardwareMap, Params params, String servo1Name, String servo2Name,
-                  String encoderPortName, Alliance alliance) {
-        this(params, alliance, hardwareMap.get(DcMotor.class, encoderPortName),
-                hardwareMap.getAll(LynxModule.class),
-                hardwareMap.get(CRServo.class, servo1Name),
-                hardwareMap.get(CRServo.class, servo2Name));
+                  String encoderName, Alliance alliance) {
+        this(params, alliance,
+                hardwareMap.get(AnalogInput.class, encoderName)::getVoltage,
+                hardwareMap.get(CRServo.class, servo1Name)::setPower,
+                hardwareMap.get(CRServo.class, servo2Name)::setPower,
+                System::nanoTime);
     }
 
-    private Turret(Params params, Alliance alliance, DcMotor encoderPort, List<LynxModule> hubs,
-                   CRServo servo1, CRServo servo2) {
-        this(params, alliance,
-                // Raw ticks ignore the shared motor's direction.
-                () -> encoderPort.getController().getMotorCurrentPosition(encoderPort.getPortNumber()),
-                () -> {
-                    // Reset briefly interrupts the motor sharing this port.
-                    DcMotor.RunMode mode = encoderPort.getMode();
-                    encoderPort.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-                    encoderPort.setMode(mode == DcMotor.RunMode.STOP_AND_RESET_ENCODER
-                            ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : mode);
-                    // Discard counts cached before reset.
-                    for (LynxModule hub : hubs) hub.clearBulkCache();
-                },
-                servo1::setPower, servo2::setPower, System::nanoTime);
-    }
-    public Turret(Params params, Alliance alliance, IntSupplier readTicks, Runnable resetTicks,
+    public Turret(Params params, Alliance alliance, DoubleSupplier readVoltage,
                   DoubleConsumer servo1, DoubleConsumer servo2, LongSupplier clock) {
         this.params = params;
         this.alliance = alliance != null ? alliance : Alliance.UNKNOWN;
-        this.readTicks = readTicks;
-        this.resetTicks = resetTicks;
+        this.readVoltage = readVoltage;
         this.servo1 = servo1;
         this.servo2 = servo2;
         this.clock = clock;
@@ -139,11 +124,18 @@ public final class Turret {
         angleDegrees = readAngle();
     }
 
-    /** Zero once at physical home; the hub keeps this zero across OpModes. */
-    public void zero() {
-        resetTicks.run();
-        angleDegrees = readAngle();
+    /** Capture the current valid analog voltage as physical home (homeAngleDegrees). */
+    public boolean zero() {
+        double voltage = readVoltage.getAsDouble();
+        lastEncoderVoltage = voltage;
+        if (!validVoltage(voltage)) {
+            return false;
+        }
+        params.homeVoltage = clampVoltage(voltage);
+        angleDegrees = voltageToAngleDegrees(voltage, params.homeVoltage,
+                params.homeAngleDegrees, params.encoderReversed);
         clearTarget();
+        return true;
     }
 
     /** Assumes the cell on the robot's side is raised. */
@@ -245,9 +237,31 @@ public final class Turret {
     }
 
     private double readAngle() {
-        double turns = readTicks.getAsInt()
-                / (ENCODER_TICKS_PER_REV * params.encoderRevsPerTurretRev);
-        return params.homeAngleDegrees + (params.encoderReversed ? -360.0 : 360.0) * turns;
+        double voltage = readVoltage.getAsDouble();
+        lastEncoderVoltage = voltage;
+        return voltageToAngleDegrees(voltage, params.homeVoltage,
+                params.homeAngleDegrees, params.encoderReversed);
+    }
+
+    public static boolean validVoltage(double voltage) {
+        return Double.isFinite(voltage)
+                && voltage >= -ENCODER_VOLTAGE_MARGIN
+                && voltage <= ENCODER_MAX_VOLTAGE + ENCODER_VOLTAGE_MARGIN;
+    }
+
+    private static double clampVoltage(double voltage) {
+        return Math.max(0.0, Math.min(ENCODER_MAX_VOLTAGE, voltage));
+    }
+
+    /** Converts a 1:1 Axon analog encoder reading (0..3.3 V) to wrapped degrees in (-180, 180]. */
+    public static double voltageToAngleDegrees(double voltage, double homeVoltage,
+                                               double homeAngleDegrees, boolean reversed) {
+        if (!validVoltage(voltage) || !validVoltage(homeVoltage)
+                || !Double.isFinite(homeAngleDegrees)) {
+            return Double.NaN;
+        }
+        double turns = (clampVoltage(voltage) - clampVoltage(homeVoltage)) / ENCODER_MAX_VOLTAGE;
+        return wrapDegrees(homeAngleDegrees + (reversed ? -360.0 : 360.0) * turns);
     }
 
     private void clearTarget() {
@@ -271,6 +285,10 @@ public final class Turret {
     /** Turret-to-cell distance in inches; NaN until a valid pose. */
     public double getDistanceToTarget() {
         return distanceInches;
+    }
+
+    public double getLastEncoderVoltage() {
+        return lastEncoderVoltage;
     }
 
     public double getAngleDegrees() {
@@ -299,9 +317,13 @@ public final class Turret {
 
     public void addTelemetry(Telemetry telemetry) {
         String name = params.name + " turret";
-        telemetry.addData(name, mode == Mode.IDLE ? "Idle" : isAimed() ? "Aimed" : "Turning");
-        telemetry.addData(name + " angle / target (deg, +left)", "%.1f / %s", getAngleDegrees(),
+        telemetry.addData(name, !validVoltage(lastEncoderVoltage) ? "Invalid encoder"
+                : mode == Mode.IDLE ? "Idle" : isAimed() ? "Aimed" : "Turning");
+        telemetry.addData(name + " angle / target (deg, +left)", "%s / %s",
+                Double.isFinite(angleDegrees) ? String.format("%.1f", getAngleDegrees()) : "invalid",
                 Double.isNaN(targetDegrees) ? "none" : String.format("%.1f", targetDegrees));
+        telemetry.addData(name + " encoder (V)", "%.3f (home %.3f)",
+                lastEncoderVoltage, params.homeVoltage);
         if (cellSide == 0) {
             telemetry.addData(name + " aim", "Waiting for a valid pose");
         } else {
@@ -317,6 +339,6 @@ public final class Turret {
         double wrapped = degrees % 360.0;
         if (wrapped > 180.0) return wrapped - 360.0;
         if (wrapped <= -180.0) return wrapped + 360.0;
-        return wrapped;
+        return wrapped == 0.0 ? 0.0 : wrapped;
     }
 }

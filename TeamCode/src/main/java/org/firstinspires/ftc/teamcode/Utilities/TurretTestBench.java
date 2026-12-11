@@ -4,23 +4,21 @@ import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.pedropathing.math.Pose;
-import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.PwmControl;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Turret;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
  * Standalone or on-robot test bench for bringing up and tuning {@link Turret}
- * (encoder ratio/sign, individual CRServo directions, kS, kV, kP, kD, tolerance,
+ * (homeVoltage, encoder sign, individual CRServo directions, kS, kV, kP, kD, tolerance,
  * and simulated hive tracking) via FTC Dashboard and Gamepad 1.
  */
 @Config
@@ -92,15 +90,14 @@ public class TurretTestBench extends OpMode {
     private String servo2Name;
     private String encoderPortName;
 
-    private DcMotor encoderPort;
-    private List<LynxModule> hubs;
+    private AnalogInput encoder;
     private CRServo servo1;
     private CRServo servo2;
     private Turret turret;
 
-    private int lastRawTicks;
-    private double unwrappedDeg;
-    private double wrappedDeg;
+    private double lastRawVoltage = Double.NaN;
+    private double unwrappedDeg = Double.NaN;
+    private double wrappedDeg = Double.NaN;
     private double lastAppliedPower;
     private double lastTurretCommandPower;
     private boolean softLimitClamped;
@@ -110,7 +107,8 @@ public class TurretTestBench extends OpMode {
     private BenchMode activeMode = BenchMode.IDLE;
     private boolean lastFreewheelInIdle = true;
     private boolean lastEncoderReversed;
-    private double lastEncoderRatio;
+    private double lastHomeVoltage;
+    private double lastHomeAngleDegrees;
 
     private final VelocityTracker velocityTracker = new VelocityTracker();
     private final StepMetrics stepMetrics = new StepMetrics();
@@ -169,8 +167,7 @@ public class TurretTestBench extends OpMode {
                 activeProfile == TurretProfile.POLLEN
                         ? Turret.POLLEN_ENCODER_PORT : Turret.NECTAR_ENCODER_PORT);
 
-        encoderPort = hardwareMap.get(DcMotor.class, encoderPortName);
-        hubs = hardwareMap.getAll(LynxModule.class);
+        encoder = hardwareMap.get(AnalogInput.class, encoderPortName);
         servo1 = hardwareMap.get(CRServo.class, servo1Name);
         if (singleServoBench) {
             servo2 = null;
@@ -183,16 +180,16 @@ public class TurretTestBench extends OpMode {
             }
         }
 
-        lastRawTicks = readHardwareTicks();
+        lastRawVoltage = encoder.getVoltage();
         lastEncoderReversed = params.encoderReversed;
-        lastEncoderRatio = params.encoderRevsPerTurretRev;
-        updateAngleFromTicks();
+        lastHomeVoltage = params.homeVoltage;
+        lastHomeAngleDegrees = params.homeAngleDegrees;
+        updateAngleFromVoltage(true);
 
         turret = new Turret(
                 params,
                 Alliance.BLUE,
-                () -> lastRawTicks,
-                this::resetHardwareEncoder,
+                () -> lastRawVoltage,
                 this::acceptTurretServo1,
                 this::acceptTurretServo2,
                 System::nanoTime);
@@ -293,14 +290,16 @@ public class TurretTestBench extends OpMode {
         }
         lastLoopNanos = now;
 
-        // Read the encoder port once per loop so AUTO bulk caching does not issue a duplicate read.
-        lastRawTicks = readHardwareTicks();
+        // Read the analog input once per loop so AUTO bulk caching does not issue a duplicate read.
+        lastRawVoltage = encoder.getVoltage();
 
         boolean encoderConfigChanged = params.encoderReversed != lastEncoderReversed
-                || Double.compare(params.encoderRevsPerTurretRev, lastEncoderRatio) != 0;
+                || Double.compare(params.homeVoltage, lastHomeVoltage) != 0
+                || Double.compare(params.homeAngleDegrees, lastHomeAngleDegrees) != 0;
         if (encoderConfigChanged) {
             lastEncoderReversed = params.encoderReversed;
-            lastEncoderRatio = params.encoderRevsPerTurretRev;
+            lastHomeVoltage = params.homeVoltage;
+            lastHomeAngleDegrees = params.homeAngleDegrees;
             velocityTracker.reset();
             runawayGuard.reset();
             stepMetrics.reset();
@@ -308,35 +307,33 @@ public class TurretTestBench extends OpMode {
             trackingStats.reset();
         }
 
-        updateAngleFromTicks();
+        updateAngleFromVoltage(encoderConfigChanged);
         velocityTracker.update(now, unwrappedDeg);
     }
 
-    private void updateAngleFromTicks() {
-        unwrappedDeg = ticksToUnwrappedDegrees(
-                lastRawTicks, params.homeAngleDegrees,
-                params.encoderRevsPerTurretRev, params.encoderReversed);
-        wrappedDeg = Double.isFinite(unwrappedDeg) ? Turret.wrapDegrees(unwrappedDeg) : Double.NaN;
-    }
-
-    private int readHardwareTicks() {
-        return encoderPort.getController().getMotorCurrentPosition(encoderPort.getPortNumber());
-    }
-
-    private void resetHardwareEncoder() {
-        DcMotor.RunMode previous = encoderPort.getMode();
-        encoderPort.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        encoderPort.setMode(previous == DcMotor.RunMode.STOP_AND_RESET_ENCODER
-                ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : previous);
-        for (LynxModule hub : hubs) {
-            hub.clearBulkCache();
+    private void updateAngleFromVoltage(boolean resetUnwrap) {
+        wrappedDeg = Turret.voltageToAngleDegrees(
+                lastRawVoltage, params.homeVoltage,
+                params.homeAngleDegrees, params.encoderReversed);
+        if (!Double.isFinite(wrappedDeg)) {
+            unwrappedDeg = Double.NaN;
+        } else if (resetUnwrap || !Double.isFinite(unwrappedDeg)) {
+            unwrappedDeg = wrappedDeg;
+        } else {
+            unwrappedDeg = unwrapNextDegrees(unwrappedDeg, wrappedDeg);
         }
-        lastRawTicks = readHardwareTicks();
-        updateAngleFromTicks();
     }
 
     private void zeroEncoder(long now) {
-        turret.zero();
+        if (!turret.zero()) {
+            safetyTripReason = String.format(
+                    "ZERO FAILED: analog voltage %.3f V outside [0, %.1f] V",
+                    lastRawVoltage, Turret.ENCODER_MAX_VOLTAGE);
+            return;
+        }
+        lastHomeVoltage = params.homeVoltage;
+        lastHomeAngleDegrees = params.homeAngleDegrees;
+        updateAngleFromVoltage(true);
         velocityTracker.reset();
         velocityTracker.update(now, unwrappedDeg);
         stepMetrics.reset();
@@ -542,13 +539,18 @@ public class TurretTestBench extends OpMode {
     }
 
     private void runKsRamp(long now) {
+        if (!Double.isFinite(unwrappedDeg) || !Double.isFinite(ksRampStartDeg)) {
+            ksRampStatus = "Stopped: invalid analog encoder voltage";
+            mode = BenchMode.IDLE;
+            enterMode(BenchMode.IDLE, now);
+            return;
+        }
         double rate = Double.isFinite(ksRampRatePerSec) && ksRampRatePerSec > 0.0
                 ? ksRampRatePerSec : 0.05;
         double elapsedSec = Math.max(0.0, (now - ksRampStartNanos) * 1e-9);
         double requested = (ksRampReverse ? -1.0 : 1.0) * rate * elapsedSec;
         double safe = clampLogicalPower(requested);
-        double movedDeg = Double.isFinite(unwrappedDeg) && Double.isFinite(ksRampStartDeg)
-                ? unwrappedDeg - ksRampStartDeg : 0.0;
+        double movedDeg = unwrappedDeg - ksRampStartDeg;
         double speed = Math.abs(velocityTracker.getVelocityDegPerSec());
 
         if ((Math.abs(movedDeg) >= KS_BREAKAWAY_DEGREES
@@ -748,7 +750,8 @@ public class TurretTestBench extends OpMode {
         telemetry.addData("appliedPower", lastAppliedPower);
         telemetry.addData("tolPlusDeg", params.toleranceDegrees);
         telemetry.addData("tolMinusDeg", -params.toleranceDegrees);
-        telemetry.addData("rawTicks", lastRawTicks);
+        telemetry.addData("rawVoltage", Double.isFinite(lastRawVoltage) ? lastRawVoltage : 0.0);
+        telemetry.addData("homeVoltage", Double.isFinite(params.homeVoltage) ? params.homeVoltage : 0.0);
         telemetry.addData("unwrappedDeg", Double.isFinite(unwrappedDeg) ? unwrappedDeg : 0.0);
         telemetry.addData("loopMs", loopMs);
 
@@ -758,6 +761,11 @@ public class TurretTestBench extends OpMode {
                 activeProfile, servo1Name,
                 singleServoBench ? "NONE (single-servo)" : servo2Name,
                 encoderPortName);
+        if (!Turret.validVoltage(lastRawVoltage)) {
+            telemetry.addData("ENCODER INVALID",
+                    "rawVoltage=%.3f V (expected 0..%.1f V)",
+                    lastRawVoltage, Turret.ENCODER_MAX_VOLTAGE);
+        }
         if (safetyTripReason != null) {
             telemetry.addData("SAFETY TRIP", safetyTripReason);
         }
@@ -773,18 +781,18 @@ public class TurretTestBench extends OpMode {
         telemetry.addData("Turret gains (edit in Turret." + activeProfile + ")",
                 "kP=%.4f kD=%.5f kS=%.3f kV=%.5f tol=%.1f",
                 params.kP, params.kD, params.kS, params.kV, params.toleranceDegrees);
-        telemetry.addData("Turret signs / ratio",
-                "ratio=%.4f encRev=%b s1Rev=%b s2Rev=%b",
-                params.encoderRevsPerTurretRev, params.encoderReversed,
+        telemetry.addData("Turret signs / home",
+                "homeV=%.4f encRev=%b s1Rev=%b s2Rev=%b",
+                params.homeVoltage, params.encoderReversed,
                 params.servo1Reversed, params.servo2Reversed);
 
         switch (activeMode) {
             case IDLE:
-                double encRevs = lastRawTicks / Turret.ENCODER_TICKS_PER_REV;
-                telemetry.addLine("IDLE: X=zero, turn turret CCW by hand to verify sign & ratio.");
-                telemetry.addData("Encoder revs (rawTicks/8192)", "%.4f", encRevs);
-                telemetry.addData("Ratio if turned 360 deg", "%.4f", Math.abs(encRevs));
-                telemetry.addData("Ratio if turned 90 deg", "%.4f", Math.abs(encRevs) * 4.0);
+                telemetry.addLine("IDLE: X=zero (captures homeVoltage), turn turret CCW by hand to verify encoderReversed.");
+                telemetry.addData("Raw / Home voltage (V)", "%.4f / %.4f (0..%.1f V)",
+                        lastRawVoltage, params.homeVoltage, Turret.ENCODER_MAX_VOLTAGE);
+                telemetry.addData("Copy to Turret." + activeProfile + ".homeVoltage",
+                        "%.4f", params.homeVoltage);
                 break;
             case SERVO1_ONLY:
                 telemetry.addLine("SERVO1_ONLY (Servo 2 freewheel): +cmd should turn CCW & raise angle.");
@@ -860,15 +868,11 @@ public class TurretTestBench extends OpMode {
         return Math.max(-1.0, Math.min(1.0, next));
     }
 
-    static double ticksToUnwrappedDegrees(int ticks, double homeAngleDegrees,
-                                          double encoderRevsPerTurretRev, boolean reversed) {
-        if (!Double.isFinite(homeAngleDegrees)
-                || !Double.isFinite(encoderRevsPerTurretRev)
-                || encoderRevsPerTurretRev <= 0.0) {
-            return Double.NaN;
-        }
-        double turns = ticks / (Turret.ENCODER_TICKS_PER_REV * encoderRevsPerTurretRev);
-        return homeAngleDegrees + (reversed ? -360.0 : 360.0) * turns;
+    static double unwrapNextDegrees(double previousUnwrappedDeg, double nextWrappedDeg) {
+        if (!Double.isFinite(nextWrappedDeg)) return Double.NaN;
+        if (!Double.isFinite(previousUnwrappedDeg)) return nextWrappedDeg;
+        double delta = Turret.wrapDegrees(nextWrappedDeg - Turret.wrapDegrees(previousUnwrappedDeg));
+        return previousUnwrappedDeg + delta;
     }
 
     static double clampPowerWithSoftLimit(double requestedLogical, double unwrappedDeg,
