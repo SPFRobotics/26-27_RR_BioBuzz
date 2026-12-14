@@ -22,8 +22,11 @@ public final class Turret {
         // Turret position relative to robot center.
         public double forwardOffsetInches;
         public double leftOffsetInches;
-        // Raw Axon analog voltage (0..3.3 V) when pointing at homeAngleDegrees.
+        // Raw Axon analog voltage when pointing at homeAngleDegrees.
         public double homeVoltage = 0.0;
+        public double encoderMaxVoltage = ENCODER_MAX_VOLTAGE;
+        // Reject encoder jumps that exceed the mechanism's possible rotation speed.
+        public double encoderMaxRateDegPerSec = 0.0;
         public double homeAngleDegrees = 0.0;
         public double aimTrimDegrees = 0.0;
         public boolean encoderReversed = false;
@@ -36,6 +39,13 @@ public final class Turret {
         public double kV = 0.0;
         public double maxPower = 1.0;
         public double toleranceDegrees = 2.0;
+        // Once correction starts, finish closer to target before releasing feedback.
+        public double feedbackHysteresisDegrees = 0.0;
+        // Limit the aim setpoint speed on large turns. Zero disables the limit.
+        public double largeTurnRateDegPerSec = 0.0;
+        public double largeTurnKv = 0.0;
+        // Change in normalized servo power per second during a sweep. Zero disables it.
+        public double largeTurnPowerRate = 2.5;
 
         public Params(String name, double forwardOffsetInches, double leftOffsetInches) {
             this.name = name;
@@ -46,6 +56,17 @@ public final class Turret {
 
     public static Params NECTAR = new Params("Nectar", -4.51, 4.19);
     public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
+
+    static {
+        POLLEN.kP = 0.007750;
+        POLLEN.kD = 0.000325;
+        POLLEN.kS = 0.070000;
+        POLLEN.encoderMaxVoltage = 3.166;
+        POLLEN.encoderMaxRateDegPerSec = 1000.0;
+        POLLEN.largeTurnRateDegPerSec = 85.0;
+        POLLEN.largeTurnKv = 0.001250;
+        POLLEN.feedbackHysteresisDegrees = 0.8;
+    }
 
     public static final String NECTAR_ENCODER_PORT = "NectarServoE";
     public static final String POLLEN_ENCODER_PORT = "PollenServoE";
@@ -58,6 +79,17 @@ public final class Turret {
     public static double sideHysteresisInches = 3.0;
 
     private static final double FIELD_CENTER = 72.0;
+    private static final double LARGE_TURN_DEGREES = 100.0;
+    private static final double HALF_TURN_HYSTERESIS_DEGREES = 5.0;
+    private static final double MAX_SLEW_INTERVAL_SECONDS = 0.05;
+    private static final double LARGE_TURN_ACCEL_SECONDS = 0.14;
+    private static final double LARGE_TURN_BRAKE_SECONDS = 0.25;
+    private static final double LARGE_TURN_DERIVATIVE_FILTER_SECONDS = 0.03;
+    private static final double LARGE_TURN_APPROACH_DEGREES = 25.0;
+    private static final double LARGE_TURN_CRUISE_FEEDBACK = 0.04;
+    private static final double FRICTION_BLEND_DEG_PER_SEC = 30.0;
+    private static final double ENCODER_JUMP_MARGIN_DEGREES = 2.0;
+    private static final double ENCODER_TIMEOUT_SECONDS = 0.04;
     public static final double ENCODER_MAX_VOLTAGE = 3.3;
     // Allow 50 mV of endpoint measurement error, then clamp to the nominal [0, 3.3] V range.
     public static final double ENCODER_VOLTAGE_MARGIN = 0.05;
@@ -85,6 +117,9 @@ public final class Turret {
 
     private double lastEncoderVoltage = Double.NaN;
     private double angleDegrees = Double.NaN;
+    private double acceptedEncoderDegrees = Double.NaN;
+    private long acceptedEncoderNanos;
+    private int rejectedEncoderSamples;
     private double targetDegrees = Double.NaN;
     private double errorDegrees = Double.NaN;
     private double power;
@@ -92,6 +127,11 @@ public final class Turret {
     private double previousTarget;
     private double previousError;
     private long previousNanos;
+    private double slewTargetDegrees = Double.NaN;
+    private double slewDirection;
+    private double slewSpeed;
+    private double largeTurnErrorRate;
+    private boolean feedbackActive;
 
     public static Turret nectar(HardwareMap hardwareMap, String encoderName, Alliance alliance) {
         return new Turret(hardwareMap, NECTAR, "nectarTurret1", "nectarTurret2",
@@ -121,19 +161,20 @@ public final class Turret {
         this.servo2 = servo2;
         this.clock = clock;
         applyPower(0);
-        angleDegrees = readAngle();
+        angleDegrees = readRawAngle();
     }
 
     /** Capture the current valid analog voltage as physical home (homeAngleDegrees). */
     public boolean zero() {
         double voltage = readVoltage.getAsDouble();
         lastEncoderVoltage = voltage;
-        if (!validVoltage(voltage)) {
+        if (!validVoltage(voltage, params.encoderMaxVoltage)) {
             return false;
         }
-        params.homeVoltage = clampVoltage(voltage);
-        angleDegrees = voltageToAngleDegrees(voltage, params.homeVoltage,
-                params.homeAngleDegrees, params.encoderReversed);
+        params.homeVoltage = clampVoltage(voltage, params.encoderMaxVoltage);
+        angleDegrees = voltageToAngleDegrees(voltage, params);
+        acceptedEncoderDegrees = angleDegrees;
+        acceptedEncoderNanos = clock.getAsLong();
         clearTarget();
         return true;
     }
@@ -165,7 +206,21 @@ public final class Turret {
     /** Call after odometry updates. Movement requires trackHive() or holdAngle(). */
     public void update(Pose robotPose) {
         long now = clock.getAsLong();
-        angleDegrees = readAngle();
+        sampleAngleDegrees(now);
+        updateControl(robotPose, now);
+    }
+
+    /** Sample before checking travel limits in bench OpModes. */
+    public double sampleAngleDegrees() {
+        return sampleAngleDegrees(clock.getAsLong());
+    }
+
+    /** Run control using the encoder sample already checked by the caller. */
+    public void updateWithSampledAngle(Pose robotPose) {
+        updateControl(robotPose, clock.getAsLong());
+    }
+
+    private void updateControl(Pose robotPose, long now) {
         aimAtHive(robotPose);
 
         double target = mode == Mode.TRACK_HIVE ? hiveAimDegrees
@@ -176,26 +231,97 @@ public final class Turret {
             applyPower(0);
             return;
         }
+        double hysteresis = params.feedbackHysteresisDegrees;
+        double tolerance = params.toleranceDegrees;
+        double finishTolerance = Double.isFinite(hysteresis) && hysteresis > 0.0
+                ? Math.max(0.0, tolerance - hysteresis) : tolerance;
+        if (!Double.isNaN(slewTargetDegrees) && Math.abs(error) <= finishTolerance) {
+            resetControlHistory();
+        }
 
-        double seconds = (now - previousNanos) * 1e-9;
+        double seconds = hasPrevious ? (now - previousNanos) * 1e-9 : 0.0;
+        double controlTarget = slewLargeTurn(target, error, seconds);
+        double controlError = wrapDegrees(controlTarget - angleDegrees);
         double targetRate = 0.0;
         double errorRate = 0.0;
-        if (hasPrevious && seconds > 0.0) {
-            targetRate = wrapDegrees(target - previousTarget) / seconds;
-            errorRate = wrapDegrees(error - previousError) / seconds;
+        if (seconds > 0.0) {
+            targetRate = wrapDegrees(controlTarget - previousTarget) / seconds;
+            errorRate = wrapDegrees(controlError - previousError) / seconds;
         }
-        previousTarget = target;
-        previousError = error;
+        previousTarget = controlTarget;
+        previousError = controlError;
         previousNanos = now;
         hasPrevious = true;
         targetDegrees = target;
         errorDegrees = error;
-        // Keep feedforward active inside the aiming tolerance.
+        // Follow a moving setpoint continuously. The aiming deadband applies once it stops.
+        if (!Double.isNaN(slewTargetDegrees) && targetRate != 0.0
+                && Double.isFinite(params.largeTurnKv) && params.largeTurnKv > 0.0) {
+            feedbackActive = true;
+            largeTurnErrorRate += (errorRate - largeTurnErrorRate)
+                    * seconds / (LARGE_TURN_DERIVATIVE_FILTER_SECONDS + seconds);
+            double friction = Math.max(-1.0, Math.min(1.0, targetRate / FRICTION_BLEND_DEG_PER_SEC));
+            double correction = params.kP * controlError + params.kD * largeTurnErrorRate;
+            boolean cruising = Math.abs(error) > LARGE_TURN_APPROACH_DEGREES;
+            if (cruising && Math.abs(targetRate) >= 0.65 * params.largeTurnRateDegPerSec) {
+                // Let the drive term carry the sweep. Increase feedback authority if it falls behind.
+                double limit = LARGE_TURN_CRUISE_FEEDBACK + 0.01 * Math.max(0.0, Math.abs(controlError) - 5.0);
+                correction = Math.max(-limit, Math.min(limit, correction));
+            }
+            double command = params.largeTurnKv * targetRate + params.kS * friction + correction;
+            double powerRate = params.largeTurnPowerRate;
+            if (cruising && Double.isFinite(powerRate) && powerRate > 0.0) {
+                double change = powerRate * Math.min(MAX_SLEW_INTERVAL_SECONDS, seconds);
+                command = Math.max(power - change, Math.min(power + change, command));
+            }
+            applyPower(command);
+            return;
+        }
+        largeTurnErrorRate = 0.0;
         double command = params.kV * targetRate;
-        if (Math.abs(error) > params.toleranceDegrees) {
-            command += params.kP * error + params.kD * errorRate + params.kS * Math.signum(error);
+        feedbackActive = Math.abs(controlError) > (feedbackActive ? finishTolerance : tolerance);
+        if (feedbackActive) {
+            command += params.kP * controlError + params.kD * errorRate
+                    + params.kS * Math.signum(controlError);
         }
         applyPower(command);
+    }
+
+    private double slewLargeTurn(double target, double error, double seconds) {
+        double rate = params.largeTurnRateDegPerSec;
+        if (!Double.isFinite(rate) || rate <= 0.0) {
+            slewTargetDegrees = Double.NaN;
+            slewSpeed = 0.0;
+            return target;
+        }
+        if (Double.isNaN(slewTargetDegrees)) {
+            if (Math.abs(error) <= LARGE_TURN_DEGREES) return target;
+            slewTargetDegrees = angleDegrees;
+            slewDirection = Math.signum(error);
+            return slewTargetDegrees;
+        }
+
+        double remaining = wrapDegrees(target - slewTargetDegrees);
+        // Stick with the chosen turn direction when either path is nearly a half turn.
+        if (Math.abs(remaining) >= 180.0 - HALF_TURN_HYSTERESIS_DEGREES
+                && remaining * slewDirection < 0.0) {
+            remaining += 360.0 * slewDirection;
+        }
+        double direction = Math.signum(remaining);
+        if (direction != slewDirection) slewSpeed = 0.0;
+        double interval = Math.max(0.0, Math.min(MAX_SLEW_INTERVAL_SECONDS, seconds));
+        double brakeSpeed = Math.sqrt(2.0 * rate * Math.abs(remaining) / LARGE_TURN_BRAKE_SECONDS);
+        slewSpeed = Math.min(Math.min(rate, brakeSpeed), slewSpeed + rate * interval / LARGE_TURN_ACCEL_SECONDS);
+        double step = slewSpeed * interval;
+        if (Math.abs(remaining) <= step) {
+            slewTargetDegrees = Math.abs(error) <= LARGE_TURN_DEGREES ? Double.NaN : target;
+            slewSpeed = 0.0;
+            return target;
+        }
+
+        slewDirection = direction;
+        slewTargetDegrees = wrapDegrees(slewTargetDegrees + slewDirection * step);
+        return slewTargetDegrees;
     }
 
     private void aimAtHive(Pose robot) {
@@ -213,7 +339,7 @@ public final class Turret {
         cellSide = raisedCell == null ? sideOf(robot.y(), cellSide)
                 : raisedCell == Cell.AUDIENCE ? -1 : 1;
         // Target switches must not count as motion.
-        if (hiveSide != previousHive || cellSide != previousCell) hasPrevious = false;
+        if (hiveSide != previousHive || cellSide != previousCell) resetControlHistory();
         targetX = FIELD_CENTER + hiveSide * hiveOffsetInches;
         targetY = FIELD_CENTER + cellSide * cellAimOffsetInches;
 
@@ -236,38 +362,80 @@ public final class Turret {
         return previous;
     }
 
-    private double readAngle() {
+    private double sampleAngleDegrees(long now) {
+        double candidate = readRawAngle();
+        double rate = params.encoderMaxRateDegPerSec;
+        double elapsed = Math.max(0.0, (now - acceptedEncoderNanos) * 1e-9);
+        if (Double.isFinite(candidate) && Double.isFinite(acceptedEncoderDegrees)
+                && Double.isFinite(rate) && rate > 0.0
+                && Math.abs(wrapDegrees(candidate - acceptedEncoderDegrees))
+                        > rate * elapsed + ENCODER_JUMP_MARGIN_DEGREES) {
+            rejectedEncoderSamples++;
+            angleDegrees = elapsed < ENCODER_TIMEOUT_SECONDS ? acceptedEncoderDegrees : Double.NaN;
+        } else {
+            acceptedEncoderDegrees = candidate;
+            acceptedEncoderNanos = now;
+            angleDegrees = candidate;
+        }
+        return angleDegrees;
+    }
+
+    private double readRawAngle() {
         double voltage = readVoltage.getAsDouble();
         lastEncoderVoltage = voltage;
-        return voltageToAngleDegrees(voltage, params.homeVoltage,
-                params.homeAngleDegrees, params.encoderReversed);
+        return voltageToAngleDegrees(voltage, params);
     }
 
     public static boolean validVoltage(double voltage) {
-        return Double.isFinite(voltage)
-                && voltage >= -ENCODER_VOLTAGE_MARGIN
-                && voltage <= ENCODER_MAX_VOLTAGE + ENCODER_VOLTAGE_MARGIN;
+        return validVoltage(voltage, ENCODER_MAX_VOLTAGE);
     }
 
-    private static double clampVoltage(double voltage) {
-        return Math.max(0.0, Math.min(ENCODER_MAX_VOLTAGE, voltage));
+    public static boolean validVoltage(double voltage, double maxVoltage) {
+        return Double.isFinite(maxVoltage) && maxVoltage > 0.0 && Double.isFinite(voltage)
+                && voltage >= -ENCODER_VOLTAGE_MARGIN
+                && voltage <= maxVoltage + ENCODER_VOLTAGE_MARGIN;
+    }
+
+    private static double clampVoltage(double voltage, double maxVoltage) {
+        return Math.max(0.0, Math.min(maxVoltage, voltage));
     }
 
     /** Converts a 1:1 Axon analog encoder reading (0..3.3 V) to wrapped degrees in (-180, 180]. */
     public static double voltageToAngleDegrees(double voltage, double homeVoltage,
                                                double homeAngleDegrees, boolean reversed) {
-        if (!validVoltage(voltage) || !validVoltage(homeVoltage)
+        return voltageToAngleDegrees(voltage, homeVoltage, homeAngleDegrees, reversed,
+                ENCODER_MAX_VOLTAGE);
+    }
+
+    public static double voltageToAngleDegrees(double voltage, Params params) {
+        return voltageToAngleDegrees(voltage, params.homeVoltage, params.homeAngleDegrees,
+                params.encoderReversed, params.encoderMaxVoltage);
+    }
+
+    private static double voltageToAngleDegrees(double voltage, double homeVoltage,
+                                                double homeAngleDegrees, boolean reversed,
+                                                double maxVoltage) {
+        if (!validVoltage(voltage, maxVoltage) || !validVoltage(homeVoltage, maxVoltage)
                 || !Double.isFinite(homeAngleDegrees)) {
             return Double.NaN;
         }
-        double turns = (clampVoltage(voltage) - clampVoltage(homeVoltage)) / ENCODER_MAX_VOLTAGE;
+        double turns = (clampVoltage(voltage, maxVoltage) - clampVoltage(homeVoltage, maxVoltage))
+                / maxVoltage;
         return wrapDegrees(homeAngleDegrees + (reversed ? -360.0 : 360.0) * turns);
     }
 
     private void clearTarget() {
         targetDegrees = Double.NaN;
         errorDegrees = Double.NaN;
+        resetControlHistory();
+    }
+
+    private void resetControlHistory() {
         hasPrevious = false;
+        slewTargetDegrees = Double.NaN;
+        slewSpeed = 0.0;
+        largeTurnErrorRate = 0.0;
+        feedbackActive = false;
     }
 
     private void applyPower(double requested) {
@@ -289,6 +457,10 @@ public final class Turret {
 
     public double getLastEncoderVoltage() {
         return lastEncoderVoltage;
+    }
+
+    public int getRejectedEncoderSamples() {
+        return rejectedEncoderSamples;
     }
 
     public double getAngleDegrees() {
@@ -317,7 +489,7 @@ public final class Turret {
 
     public void addTelemetry(Telemetry telemetry) {
         String name = params.name + " turret";
-        telemetry.addData(name, !validVoltage(lastEncoderVoltage) ? "Invalid encoder"
+        telemetry.addData(name, !Double.isFinite(angleDegrees) ? "Invalid encoder"
                 : mode == Mode.IDLE ? "Idle" : isAimed() ? "Aimed" : "Turning");
         telemetry.addData(name + " angle / target (deg, +left)", "%s / %s",
                 Double.isFinite(angleDegrees) ? String.format("%.1f", getAngleDegrees()) : "invalid",

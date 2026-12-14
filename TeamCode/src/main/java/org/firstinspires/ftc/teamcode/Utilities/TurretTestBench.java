@@ -109,6 +109,7 @@ public class TurretTestBench extends OpMode {
     private boolean lastEncoderReversed;
     private double lastHomeVoltage;
     private double lastHomeAngleDegrees;
+    private double lastEncoderMaxVoltage;
 
     private final VelocityTracker velocityTracker = new VelocityTracker();
     private final StepMetrics stepMetrics = new StepMetrics();
@@ -184,6 +185,7 @@ public class TurretTestBench extends OpMode {
         lastEncoderReversed = params.encoderReversed;
         lastHomeVoltage = params.homeVoltage;
         lastHomeAngleDegrees = params.homeAngleDegrees;
+        lastEncoderMaxVoltage = params.encoderMaxVoltage;
         updateAngleFromVoltage(true);
 
         turret = new Turret(
@@ -295,11 +297,13 @@ public class TurretTestBench extends OpMode {
 
         boolean encoderConfigChanged = params.encoderReversed != lastEncoderReversed
                 || Double.compare(params.homeVoltage, lastHomeVoltage) != 0
-                || Double.compare(params.homeAngleDegrees, lastHomeAngleDegrees) != 0;
+                || Double.compare(params.homeAngleDegrees, lastHomeAngleDegrees) != 0
+                || Double.compare(params.encoderMaxVoltage, lastEncoderMaxVoltage) != 0;
         if (encoderConfigChanged) {
             lastEncoderReversed = params.encoderReversed;
             lastHomeVoltage = params.homeVoltage;
             lastHomeAngleDegrees = params.homeAngleDegrees;
+            lastEncoderMaxVoltage = params.encoderMaxVoltage;
             velocityTracker.reset();
             runawayGuard.reset();
             stepMetrics.reset();
@@ -312,9 +316,8 @@ public class TurretTestBench extends OpMode {
     }
 
     private void updateAngleFromVoltage(boolean resetUnwrap) {
-        wrappedDeg = Turret.voltageToAngleDegrees(
-                lastRawVoltage, params.homeVoltage,
-                params.homeAngleDegrees, params.encoderReversed);
+        wrappedDeg = turret == null ? Turret.voltageToAngleDegrees(lastRawVoltage, params)
+                : turret.sampleAngleDegrees();
         if (!Double.isFinite(wrappedDeg)) {
             unwrappedDeg = Double.NaN;
         } else if (resetUnwrap || !Double.isFinite(unwrappedDeg)) {
@@ -327,8 +330,8 @@ public class TurretTestBench extends OpMode {
     private void zeroEncoder(long now) {
         if (!turret.zero()) {
             safetyTripReason = String.format(
-                    "ZERO FAILED: analog voltage %.3f V outside [0, %.1f] V",
-                    lastRawVoltage, Turret.ENCODER_MAX_VOLTAGE);
+                    "ZERO FAILED: analog voltage %.3f V outside [0, %.3f] V",
+                    lastRawVoltage, params.encoderMaxVoltage);
             return;
         }
         lastHomeVoltage = params.homeVoltage;
@@ -591,7 +594,7 @@ public class TurretTestBench extends OpMode {
             stepMetrics.start(now, wrappedDeg, targetAngleDeg);
             runawayGuard.reset();
         }
-        turret.update(null);
+        turret.updateWithSampledAngle(null);
         lastTurretCommandPower = turret.getCommandedPower();
         stepMetrics.update(now, wrappedDeg, targetAngleDeg, params.toleranceDegrees);
         checkRunaway(now);
@@ -615,7 +618,7 @@ public class TurretTestBench extends OpMode {
             writeBothServos(0.0);
             return;
         }
-        turret.update(null);
+        turret.updateWithSampledAngle(null);
         lastTurretCommandPower = turret.getCommandedPower();
         stepMetrics.update(now, wrappedDeg, activeStepTargetDeg, params.toleranceDegrees);
         checkRunaway(now);
@@ -639,7 +642,7 @@ public class TurretTestBench extends OpMode {
                 elapsedSec, motion, virtualSineAmplitudeDeg,
                 virtualSineFreqHz, virtualSpinDegPerSec);
         lastVirtualHeadingDeg = Math.toDegrees(simPose.heading());
-        turret.update(simPose);
+        turret.updateWithSampledAngle(simPose);
         lastTurretCommandPower = turret.getCommandedPower();
         if (elapsedSec >= VIRTUAL_TRACK_WARMUP_SEC) {
             trackingStats.record(turret.getErrorDegrees());
@@ -761,10 +764,10 @@ public class TurretTestBench extends OpMode {
                 activeProfile, servo1Name,
                 singleServoBench ? "NONE (single-servo)" : servo2Name,
                 encoderPortName);
-        if (!Turret.validVoltage(lastRawVoltage)) {
+        if (!Turret.validVoltage(lastRawVoltage, params.encoderMaxVoltage)) {
             telemetry.addData("ENCODER INVALID",
-                    "rawVoltage=%.3f V (expected 0..%.1f V)",
-                    lastRawVoltage, Turret.ENCODER_MAX_VOLTAGE);
+                    "rawVoltage=%.3f V (expected 0..%.3f V)",
+                    lastRawVoltage, params.encoderMaxVoltage);
         }
         if (safetyTripReason != null) {
             telemetry.addData("SAFETY TRIP", safetyTripReason);
@@ -789,8 +792,8 @@ public class TurretTestBench extends OpMode {
         switch (activeMode) {
             case IDLE:
                 telemetry.addLine("IDLE: X=zero (captures homeVoltage), turn turret CCW by hand to verify encoderReversed.");
-                telemetry.addData("Raw / Home voltage (V)", "%.4f / %.4f (0..%.1f V)",
-                        lastRawVoltage, params.homeVoltage, Turret.ENCODER_MAX_VOLTAGE);
+                telemetry.addData("Raw / Home voltage (V)", "%.4f / %.4f (0..%.3f V)",
+                        lastRawVoltage, params.homeVoltage, params.encoderMaxVoltage);
                 telemetry.addData("Copy to Turret." + activeProfile + ".homeVoltage",
                         "%.4f", params.homeVoltage);
                 break;
