@@ -41,11 +41,6 @@ public final class Turret {
         public double toleranceDegrees = 2.0;
         // Once correction starts, finish closer to target before releasing feedback.
         public double feedbackHysteresisDegrees = 0.0;
-        // Limit the aim setpoint speed on large turns. Zero disables the limit.
-        public double largeTurnRateDegPerSec = 0.0;
-        public double largeTurnKv = 0.0;
-        // Change in normalized servo power per second during a sweep. Zero disables it.
-        public double largeTurnPowerRate = 2.5;
 
         public Params(String name, double forwardOffsetInches, double leftOffsetInches) {
             this.name = name;
@@ -58,13 +53,25 @@ public final class Turret {
     public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
 
     static {
-        POLLEN.kP = 0.007750;
+        NECTAR.kP = 0.0048;
+        NECTAR.kD = 0.0;
+        NECTAR.kS = 0.085;
+        NECTAR.maxPower = 1.0;
+        NECTAR.homeVoltage = 2.655;
+        NECTAR.encoderMaxVoltage = 3.189;
+        NECTAR.encoderReversed = false;
+        NECTAR.servo1Reversed = false;
+        NECTAR.servo2Reversed = false;
+
+        POLLEN.kP = 0.0038;
         POLLEN.kD = 0.000325;
-        POLLEN.kS = 0.070000;
-        POLLEN.encoderMaxVoltage = 3.166;
+        POLLEN.kS = 0.085;
+        POLLEN.homeVoltage = 2.202;
+        POLLEN.encoderMaxVoltage = 3.183;
+        POLLEN.encoderReversed = false;
+        POLLEN.servo1Reversed = false;
+        POLLEN.servo2Reversed = false;
         POLLEN.encoderMaxRateDegPerSec = 1000.0;
-        POLLEN.largeTurnRateDegPerSec = 85.0;
-        POLLEN.largeTurnKv = 0.001250;
         POLLEN.feedbackHysteresisDegrees = 0.8;
     }
 
@@ -79,15 +86,8 @@ public final class Turret {
     public static double sideHysteresisInches = 3.0;
 
     private static final double FIELD_CENTER = 72.0;
-    private static final double LARGE_TURN_DEGREES = 100.0;
     private static final double HALF_TURN_HYSTERESIS_DEGREES = 5.0;
-    private static final double MAX_SLEW_INTERVAL_SECONDS = 0.05;
-    private static final double LARGE_TURN_ACCEL_SECONDS = 0.14;
-    private static final double LARGE_TURN_BRAKE_SECONDS = 0.25;
-    private static final double LARGE_TURN_DERIVATIVE_FILTER_SECONDS = 0.03;
-    private static final double LARGE_TURN_APPROACH_DEGREES = 25.0;
-    private static final double LARGE_TURN_CRUISE_FEEDBACK = 0.04;
-    private static final double FRICTION_BLEND_DEG_PER_SEC = 30.0;
+    private static final double DERIVATIVE_FILTER_SECONDS = 0.015;
     private static final double ENCODER_JUMP_MARGIN_DEGREES = 2.0;
     private static final double ENCODER_TIMEOUT_SECONDS = 0.04;
     public static final double ENCODER_MAX_VOLTAGE = 3.3;
@@ -120,6 +120,7 @@ public final class Turret {
     private double acceptedEncoderDegrees = Double.NaN;
     private long acceptedEncoderNanos;
     private int rejectedEncoderSamples;
+    private boolean sampleRejected;
     private double targetDegrees = Double.NaN;
     private double errorDegrees = Double.NaN;
     private double power;
@@ -127,10 +128,7 @@ public final class Turret {
     private double previousTarget;
     private double previousError;
     private long previousNanos;
-    private double slewTargetDegrees = Double.NaN;
-    private double slewDirection;
-    private double slewSpeed;
-    private double largeTurnErrorRate;
+    private double filteredErrorRate;
     private boolean feedbackActive;
 
     public static Turret nectar(HardwareMap hardwareMap, String encoderName, Alliance alliance) {
@@ -175,6 +173,7 @@ public final class Turret {
         angleDegrees = voltageToAngleDegrees(voltage, params);
         acceptedEncoderDegrees = angleDegrees;
         acceptedEncoderNanos = clock.getAsLong();
+        sampleRejected = false;
         clearTarget();
         return true;
     }
@@ -231,97 +230,50 @@ public final class Turret {
             applyPower(0);
             return;
         }
+        // A rejected ADC sample is not a stationary turret. Keep the last command
+        // and timestamp so the next derivative spans the entire measurement gap.
+        // Invalid readings and the rejection timeout take the stop path above.
+        if (sampleRejected) {
+            applyPower(hasPrevious ? power : 0.0);
+            return;
+        }
         double hysteresis = params.feedbackHysteresisDegrees;
         double tolerance = params.toleranceDegrees;
         double finishTolerance = Double.isFinite(hysteresis) && hysteresis > 0.0
                 ? Math.max(0.0, tolerance - hysteresis) : tolerance;
-        if (!Double.isNaN(slewTargetDegrees) && Math.abs(error) <= finishTolerance) {
-            resetControlHistory();
+        // Preserve the chosen path through +/-180 degrees when encoder noise
+        // makes the two paths nearly equal. A new target clears hasPrevious.
+        double controlError = error;
+        if (hasPrevious && Math.abs(error) >= 180.0 - HALF_TURN_HYSTERESIS_DEGREES
+                && Math.abs(previousError) >= 180.0 - HALF_TURN_HYSTERESIS_DEGREES
+                && error * previousError < 0.0) {
+            controlError += Math.copySign(360.0, previousError);
         }
-
         double seconds = hasPrevious ? (now - previousNanos) * 1e-9 : 0.0;
-        double controlTarget = slewLargeTurn(target, error, seconds);
-        double controlError = wrapDegrees(controlTarget - angleDegrees);
         double targetRate = 0.0;
-        double errorRate = 0.0;
         if (seconds > 0.0) {
-            targetRate = wrapDegrees(controlTarget - previousTarget) / seconds;
-            errorRate = wrapDegrees(controlError - previousError) / seconds;
+            targetRate = wrapDegrees(target - previousTarget) / seconds;
+            double rate = wrapDegrees(controlError - previousError) / seconds;
+            // Damping must see a small signed change through either angular boundary.
+            double alpha = params.encoderMaxRateDegPerSec > 0.0
+                    ? seconds / (DERIVATIVE_FILTER_SECONDS + seconds) : 1.0;
+            filteredErrorRate += alpha * (rate - filteredErrorRate);
         }
-        previousTarget = controlTarget;
+        previousTarget = target;
         previousError = controlError;
         previousNanos = now;
-        hasPrevious = true;
         targetDegrees = target;
         errorDegrees = error;
-        // Follow a moving setpoint continuously. The aiming deadband applies once it stops.
-        if (!Double.isNaN(slewTargetDegrees) && targetRate != 0.0
-                && Double.isFinite(params.largeTurnKv) && params.largeTurnKv > 0.0) {
-            feedbackActive = true;
-            largeTurnErrorRate += (errorRate - largeTurnErrorRate)
-                    * seconds / (LARGE_TURN_DERIVATIVE_FILTER_SECONDS + seconds);
-            double friction = Math.max(-1.0, Math.min(1.0, targetRate / FRICTION_BLEND_DEG_PER_SEC));
-            double correction = params.kP * controlError + params.kD * largeTurnErrorRate;
-            boolean cruising = Math.abs(error) > LARGE_TURN_APPROACH_DEGREES;
-            if (cruising && Math.abs(targetRate) >= 0.65 * params.largeTurnRateDegPerSec) {
-                // Let the drive term carry the sweep. Increase feedback authority if it falls behind.
-                double limit = LARGE_TURN_CRUISE_FEEDBACK + 0.01 * Math.max(0.0, Math.abs(controlError) - 5.0);
-                correction = Math.max(-limit, Math.min(limit, correction));
-            }
-            double command = params.largeTurnKv * targetRate + params.kS * friction + correction;
-            double powerRate = params.largeTurnPowerRate;
-            if (cruising && Double.isFinite(powerRate) && powerRate > 0.0) {
-                double change = powerRate * Math.min(MAX_SLEW_INTERVAL_SECONDS, seconds);
-                command = Math.max(power - change, Math.min(power + change, command));
-            }
-            applyPower(command);
-            return;
-        }
-        largeTurnErrorRate = 0.0;
+
+        double distance = Math.abs(error);
+        feedbackActive = distance > (feedbackActive ? finishTolerance : tolerance);
         double command = params.kV * targetRate;
-        feedbackActive = Math.abs(controlError) > (feedbackActive ? finishTolerance : tolerance);
         if (feedbackActive) {
-            command += params.kP * controlError + params.kD * errorRate
+            command += params.kP * controlError + params.kD * filteredErrorRate
                     + params.kS * Math.signum(controlError);
         }
         applyPower(command);
-    }
-
-    private double slewLargeTurn(double target, double error, double seconds) {
-        double rate = params.largeTurnRateDegPerSec;
-        if (!Double.isFinite(rate) || rate <= 0.0) {
-            slewTargetDegrees = Double.NaN;
-            slewSpeed = 0.0;
-            return target;
-        }
-        if (Double.isNaN(slewTargetDegrees)) {
-            if (Math.abs(error) <= LARGE_TURN_DEGREES) return target;
-            slewTargetDegrees = angleDegrees;
-            slewDirection = Math.signum(error);
-            return slewTargetDegrees;
-        }
-
-        double remaining = wrapDegrees(target - slewTargetDegrees);
-        // Stick with the chosen turn direction when either path is nearly a half turn.
-        if (Math.abs(remaining) >= 180.0 - HALF_TURN_HYSTERESIS_DEGREES
-                && remaining * slewDirection < 0.0) {
-            remaining += 360.0 * slewDirection;
-        }
-        double direction = Math.signum(remaining);
-        if (direction != slewDirection) slewSpeed = 0.0;
-        double interval = Math.max(0.0, Math.min(MAX_SLEW_INTERVAL_SECONDS, seconds));
-        double brakeSpeed = Math.sqrt(2.0 * rate * Math.abs(remaining) / LARGE_TURN_BRAKE_SECONDS);
-        slewSpeed = Math.min(Math.min(rate, brakeSpeed), slewSpeed + rate * interval / LARGE_TURN_ACCEL_SECONDS);
-        double step = slewSpeed * interval;
-        if (Math.abs(remaining) <= step) {
-            slewTargetDegrees = Math.abs(error) <= LARGE_TURN_DEGREES ? Double.NaN : target;
-            slewSpeed = 0.0;
-            return target;
-        }
-
-        slewDirection = direction;
-        slewTargetDegrees = wrapDegrees(slewTargetDegrees + slewDirection * step);
-        return slewTargetDegrees;
+        hasPrevious = true;
     }
 
     private void aimAtHive(Pose robot) {
@@ -366,10 +318,13 @@ public final class Turret {
         double candidate = readRawAngle();
         double rate = params.encoderMaxRateDegPerSec;
         double elapsed = Math.max(0.0, (now - acceptedEncoderNanos) * 1e-9);
-        if (Double.isFinite(candidate) && Double.isFinite(acceptedEncoderDegrees)
+        // A persistent spike must not become plausible just because time passes.
+        if (sampleRejected) elapsed = Math.min(elapsed, ENCODER_TIMEOUT_SECONDS);
+        sampleRejected = Double.isFinite(candidate) && Double.isFinite(acceptedEncoderDegrees)
                 && Double.isFinite(rate) && rate > 0.0
                 && Math.abs(wrapDegrees(candidate - acceptedEncoderDegrees))
-                        > rate * elapsed + ENCODER_JUMP_MARGIN_DEGREES) {
+                        > rate * elapsed + ENCODER_JUMP_MARGIN_DEGREES;
+        if (sampleRejected) {
             rejectedEncoderSamples++;
             angleDegrees = elapsed < ENCODER_TIMEOUT_SECONDS ? acceptedEncoderDegrees : Double.NaN;
         } else {
@@ -400,7 +355,7 @@ public final class Turret {
         return Math.max(0.0, Math.min(maxVoltage, voltage));
     }
 
-    /** Converts a 1:1 Axon analog encoder reading (0..3.3 V) to wrapped degrees in (-180, 180]. */
+    /** Converts a nominal 3.3 V encoder reading. Use the Params overload for calibrated turrets. */
     public static double voltageToAngleDegrees(double voltage, double homeVoltage,
                                                double homeAngleDegrees, boolean reversed) {
         return voltageToAngleDegrees(voltage, homeVoltage, homeAngleDegrees, reversed,
@@ -432,9 +387,7 @@ public final class Turret {
 
     private void resetControlHistory() {
         hasPrevious = false;
-        slewTargetDegrees = Double.NaN;
-        slewSpeed = 0.0;
-        largeTurnErrorRate = 0.0;
+        filteredErrorRate = 0.0;
         feedbackActive = false;
     }
 

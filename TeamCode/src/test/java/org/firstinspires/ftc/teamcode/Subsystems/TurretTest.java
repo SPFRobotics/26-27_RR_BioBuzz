@@ -9,9 +9,10 @@ import static org.junit.Assert.*;
 public class TurretTest {
     private static final double LOOP_SECONDS = 0.02;
 
-    private static double voltageForDegrees(double degrees, double maxVoltage) {
-        double wrapped = ((degrees % 360.0) + 360.0) % 360.0;
-        return wrapped / 360.0 * maxVoltage;
+    private static double voltageForDegrees(double degrees, Turret.Params params) {
+        double deltaDegrees = (degrees - params.homeAngleDegrees) * (params.encoderReversed ? -1.0 : 1.0);
+        double volts = params.homeVoltage + deltaDegrees / 360.0 * params.encoderMaxVoltage;
+        return ((volts % params.encoderMaxVoltage) + params.encoderMaxVoltage) % params.encoderMaxVoltage;
     }
 
     private static class Fixture {
@@ -25,6 +26,7 @@ public class TurretTest {
 
         Fixture(Turret.Params params, Alliance alliance) {
             this.params = params;
+            this.voltage = voltageForDegrees(0.0, params);
             turret = new Turret(params, alliance, () -> voltage,
                     p -> power1 = p, p -> power2 = p, () -> nanos);
         }
@@ -40,9 +42,13 @@ public class TurretTest {
                     Turret.POLLEN.forwardOffsetInches, Turret.POLLEN.leftOffsetInches), alliance);
         }
 
+        double logicalPower() {
+            return params.servo1Reversed ? -power1 : power1;
+        }
+
         void turnTo(double degrees) {
             physicalDegrees = degrees;
-            voltage = voltageForDegrees(degrees, params.encoderMaxVoltage);
+            voltage = voltageForDegrees(degrees, params);
         }
 
         void update(Pose pose) {
@@ -50,12 +56,12 @@ public class TurretTest {
             turret.update(pose);
         }
 
-        // Model the servos turning the turret counter-clockwise at 300 deg/s per unit power.
+        // Model the servos turning the turret counter-clockwise at 300 deg/s per unit logical power.
         void drive(Pose pose, int loops) {
             for (int i = 0; i < loops; i++) {
                 update(pose);
-                physicalDegrees += power1 * 300.0 * LOOP_SECONDS;
-                voltage = voltageForDegrees(physicalDegrees, params.encoderMaxVoltage);
+                physicalDegrees += logicalPower() * 300.0 * LOOP_SECONDS;
+                voltage = voltageForDegrees(physicalDegrees, params);
             }
         }
     }
@@ -572,7 +578,7 @@ public class TurretTest {
         assertEquals(0, f.power1, 0);
     }
 
-    @Test public void largePollenTurnRampsUpAndSettlesAcrossTheEncoderSeam() {
+    @Test public void largePollenTurnUsesTunedPowerAndSettlesAcrossTheEncoderSeam() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
         f.turnTo(170);
         f.turret.holdAngle(-65);
@@ -580,17 +586,16 @@ public class TurretTest {
         f.update(null);
         assertEquals(125, f.turret.getErrorDegrees(), 1e-9);
         assertFalse(f.turret.isAimed());
-        assertEquals(0, f.power1, 0);
-
-        f.update(null);
-        assertTrue(f.power1 > 0 && f.power1 < 0.35);
+        assertEquals(f.params.kP * 125 + f.params.kS, f.logicalPower(), 1e-9);
+        assertEquals(f.power1, f.power2, 0);
         f.drive(null, 105);
         assertTrue(f.turret.isAimed());
         assertEquals(295, f.physicalDegrees, Turret.POLLEN.toleranceDegrees);
         assertEquals(0, f.power1, 0);
+        assertEquals(0, f.power2, 0);
     }
 
-    @Test public void pollenCellHandoffRampsToTheNewOpening() {
+    @Test public void pollenCellHandoffUsesTheFullErrorImmediately() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
         f.turret.trackHive();
         f.update(pose(100, 100, 0));
@@ -604,15 +609,13 @@ public class TurretTest {
         f.update(after);
         double error = f.turret.getErrorDegrees();
         assertTrue(Math.abs(error) > 100);
-        assertEquals(0, f.power1, 0);
-        f.update(after);
-        assertTrue(Math.signum(error) * f.power1 > 0 && Math.abs(f.power1) < 0.35);
+        double expected = Math.min(1.0, f.params.kP * Math.abs(error) + f.params.kS);
+        assertEquals(Math.copySign(expected, error), f.logicalPower(), 1e-9);
+        assertEquals(f.power1, f.power2, 0);
     }
 
     @Test public void pollenKeepsTurningWhenTheAimCrossesTheHalfTurnBoundary() {
         Turret.Params params = new Turret.Params("Centered", 0, 0);
-        params.largeTurnRateDegPerSec = Turret.POLLEN.largeTurnRateDegPerSec;
-        params.largeTurnKv = Turret.POLLEN.largeTurnKv;
         Fixture f = new Fixture(params, Alliance.BLUE);
         double hiveX = 72 + Turret.hiveOffsetInches;
         f.turret.trackHive();
@@ -626,20 +629,23 @@ public class TurretTest {
 
     @Test public void pollenUsesItsMeasuredVoltageSpanAcrossTheAnalogWrap() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
-        f.voltage = 3.163;
+        f.voltage = 3.180;
         f.update(null);
+        assertEquals(3.183, f.params.encoderMaxVoltage, 1e-9);
         double beforeWrap = f.turret.getAngleDegrees();
 
         f.voltage = 0.003;
         f.update(null);
-        assertEquals(0.006 * 360.0 / 3.166,
+        double expectedStep = (f.params.encoderReversed ? -1.0 : 1.0) * 0.006 * 360.0 / 3.183;
+        assertEquals(expectedStep,
                 Turret.wrapDegrees(f.turret.getAngleDegrees() - beforeWrap), 1e-9);
     }
 
     @Test public void pollenRejectsAWrapSpikeAndStopsIfItPersists() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
-        f.turret.holdAngle(30);
-        f.voltage = 3.163;
+        double seamAngle = Turret.voltageToAngleDegrees(3.180, Turret.POLLEN);
+        f.turret.holdAngle(Turret.wrapDegrees(seamAngle + 30));
+        f.voltage = 3.180;
         f.update(null);
         double before = f.turret.getAngleDegrees();
 
@@ -650,32 +656,141 @@ public class TurretTest {
         f.update(null);
         assertEquals(0, f.power1, 0);
 
+        // Leaving a mid-scale reading in place must not eventually re-enable the servos.
+        for (int i = 0; i < 10; i++) {
+            f.update(null);
+            assertEquals(0, f.power1, 0);
+            assertEquals(0, f.power2, 0);
+        }
+
         f.voltage = 0.004;
         f.update(null);
-        assertEquals(0.004 * 360.0 / 3.166, f.turret.getAngleDegrees(), 1e-9);
-        assertTrue(f.power1 > 0);
+        assertEquals(Turret.voltageToAngleDegrees(0.004, Turret.POLLEN),
+                f.turret.getAngleDegrees(), 1e-9);
+        assertTrue(f.logicalPower() > 0);
     }
 
-    @Test public void pollenSweepKeepsDrivingWhenTheMovingSetpointIsInTheDeadband() {
-        Turret.Params params = new Turret.Params("Pollen sweep", 0, 0);
-        params.largeTurnRateDegPerSec = Turret.POLLEN.largeTurnRateDegPerSec;
-        params.largeTurnKv = Turret.POLLEN.largeTurnKv;
-        params.kP = 0;
-        params.kD = 0;
-        params.kS = 0;
-        Fixture f = new Fixture(params, Alliance.BLUE);
-        f.turret.holdAngle(125);
+    @Test public void pollenHasNoSpeedOrPowerRampAboveOneHundredDegrees() {
+        for (int direction : new int[]{-1, 1}) {
+            for (int step : new int[]{90, 99, 100, 101, 110, 120, 150, 179}) {
+                Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+                double expected = Math.min(1.0, 0.0038 * step + 0.085);
+                for (int i = 0; i < 5; i++) {
+                    f.turret.holdAngle(direction * step);
+                    f.update(null);
+                    assertEquals(direction * expected, f.logicalPower(), 1e-9);
+                    assertEquals(f.power1, f.power2, 0);
+                }
+            }
+        }
+    }
+
+    @Test public void pollenHoldsPowerForOneSpikeAndUsesTheWholeGapForDamping() {
+        for (int direction : new int[]{-1, 1}) {
+            Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+            f.turret.holdAngle(direction * 20);
+            f.turnTo(-direction * 12);
+            f.update(null);
+            f.turnTo(-direction * 6);
+            f.update(null);
+            double before = f.power1;
+            f.voltage = 1.6; // ADC in the middle of resetting at the seam
+            f.update(null);
+            assertEquals(1, f.turret.getRejectedEncoderSamples());
+            assertEquals(before, f.power1, 0);
+            f.turnTo(direction * 6);
+            f.update(null);
+            // Damping should match a clean 40 ms interval spanning the same 12 degrees.
+            Fixture clean = new Fixture(Turret.POLLEN, Alliance.BLUE);
+            clean.turret.holdAngle(direction * 20);
+            clean.turnTo(-direction * 12);
+            clean.update(null);
+            clean.turnTo(-direction * 6);
+            clean.update(null);
+            clean.nanos += 20_000_000L;
+            clean.turnTo(direction * 6);
+            clean.update(null);
+            assertEquals(clean.power1, f.power1, 1e-9);
+            assertTrue(direction * f.logicalPower() > 0);
+            assertEquals(direction * 6, f.turret.getAngleDegrees(), 1e-9);
+        }
+    }
+
+    @Test public void pollenBrakesProgressivelyAcrossZero() {
+        for (int direction : new int[]{-1, 1}) {
+            Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+            // Simulate 400 deg/s across the analog seam.
+            double previous = 1.0;
+            for (int i = 0; i <= 14; i++) {
+                f.turnTo(direction * (-80 + 8 * i));
+                f.turret.holdAngle(direction * 95);
+                f.update(null);
+                double along = direction * f.logicalPower();
+                assertTrue(along > 0.0 && along <= previous + 1e-9);
+                previous = along;
+                assertEquals(f.power1, f.power2, 0);
+            }
+            assertEquals(0, f.turret.getRejectedEncoderSamples());
+        }
+    }
+
+    @Test public void pollenLongStepsSettleInBothDirectionsWithIrregularLoopTiming() {
+        for (int step : new int[]{-179, -150, -105, -90, 90, 105, 150, 179, 180}) {
+            Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+            double start = -step / 2.0;
+            f.turnTo(start);
+            double speed = 0;
+            double peakSpeed = 0;
+            double lowestSincePeak = 0;
+            for (int i = 0; i < 180; i++) {
+                double dt = (i % 3 == 0) ? 0.009 : 0.022;
+                f.nanos += Math.round(dt * 1e9);
+                f.turret.holdAngle(start + step);
+                f.turret.update(null);
+                double logical = f.logicalPower();
+                if (i > 3 && Math.abs(f.turret.getErrorDegrees()) > 25) {
+                    assertTrue("power dropped during " + step, Math.signum(step) * logical > f.params.kS);
+                }
+                double desired = Math.signum(logical) * Math.max(0, Math.abs(logical) - 0.07) * 800;
+                speed += (desired - speed) * dt / 0.040;
+                // Look for slowing down and speeding back up anywhere during the move.
+                double along = Math.signum(step) * speed;
+                if (!f.turret.isAimed()) {
+                    double rebound = Math.min(peakSpeed, along) - lowestSincePeak;
+                    assertTrue("speed dip during " + step, rebound <= 0.10 * peakSpeed);
+                    if (along > peakSpeed) {
+                        peakSpeed = along;
+                        lowestSincePeak = along;
+                    } else {
+                        lowestSincePeak = Math.min(lowestSincePeak, along);
+                    }
+                }
+                f.turnTo(f.physicalDegrees + speed * dt);
+            }
+            assertTrue("did not settle at " + step, f.turret.isAimed());
+            assertEquals(0, f.power1, 0);
+            assertEquals(0, f.power2, 0);
+        }
+    }
+
+    @Test public void pollenStopsOnInvalidInputOrStopDuringASweep() {
+        Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+        f.turret.holdAngle(165);
+        f.drive(null, 10);
+        assertTrue(f.logicalPower() > 0);
+        f.voltage = Double.NaN;
         f.update(null);
         assertEquals(0, f.power1, 0);
-
-        double cruisePower = params.largeTurnKv * params.largeTurnRateDegPerSec;
-        for (int i = 0; i < 20; i++) {
-            f.update(null);
-            assertTrue(f.power1 > 0);
-            if (i == 0) assertTrue(f.power1 < cruisePower);
-            f.turnTo(f.physicalDegrees + f.power1 / params.largeTurnKv * LOOP_SECONDS);
-        }
-        assertEquals(cruisePower, f.power1, 1e-9);
+        assertEquals(0, f.power2, 0);
+        f.turnTo(10);
+        f.drive(null, 4);
+        assertTrue(f.logicalPower() > 0);
+        f.voltage = 1.6;
+        f.update(null);
+        f.turret.stop();
+        f.update(null);
+        assertEquals(0, f.power1, 0);
+        assertEquals(0, f.power2, 0);
     }
 
     @Test public void pollenCorrectionFinishesInsideTheAimingTolerance() {
@@ -697,24 +812,49 @@ public class TurretTest {
         assertEquals(0, f.power1, 0);
     }
 
-    @Test public void pollenSweepLimitsSuddenChangesInCruisePower() {
+    @Test public void pollenNewTargetImmediatelyReversesTunedPower() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
-        f.turret.holdAngle(125);
+        double expected = f.params.kP * 160 + f.params.kS;
+        f.turret.holdAngle(160);
         f.update(null);
-        for (int i = 0; i < 10; i++) {
-            double previousPower = f.power1;
-            f.turnTo(i % 2 == 0 ? -12 : 3);
-            f.update(null);
-            assertTrue(Math.abs(f.power1 - previousPower)
-                    <= Turret.POLLEN.largeTurnPowerRate * LOOP_SECONDS + 1e-9);
-        }
+        assertEquals(expected, f.logicalPower(), 1e-9);
+        f.turret.holdAngle(-160);
+        f.update(null);
+        assertEquals(-expected, f.logicalPower(), 1e-9);
+        f.turret.stop();
+        assertEquals(0.0, f.power1, 0);
+        assertEquals(0.0, f.power2, 0);
     }
 
     @Test public void smallPollenStepUsesTheTunedGainsImmediately() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
         f.turret.holdAngle(15);
         f.update(null);
-        assertEquals(Turret.POLLEN.kP * 15 + Turret.POLLEN.kS, f.power1, 1e-9);
+        assertEquals(Turret.POLLEN.kP * 15 + Turret.POLLEN.kS, f.logicalPower(), 1e-9);
+    }
+
+    @Test public void calibratedTurretsZeroAtMeasuredHomeVoltagesAndDriveForwardServos() {
+        Fixture pollen = new Fixture(Turret.POLLEN, Alliance.BLUE);
+        pollen.voltage = 2.202;
+        pollen.turret.holdAngle(30);
+        pollen.update(null);
+        assertEquals(0.0, pollen.turret.getAngleDegrees(), 1e-9);
+        assertTrue(pollen.logicalPower() > 0);
+        assertTrue(pollen.power1 > 0);
+        assertEquals(pollen.power1, pollen.power2, 0);
+
+        Fixture nectar = new Fixture(Turret.NECTAR, Alliance.BLUE);
+        nectar.voltage = 2.655;
+        nectar.turret.holdAngle(30);
+        nectar.update(null);
+        assertEquals(0.0, nectar.turret.getAngleDegrees(), 1e-9);
+        assertEquals(3.189, Turret.NECTAR.encoderMaxVoltage, 1e-9);
+        assertTrue(nectar.logicalPower() > 0);
+        assertTrue(nectar.power1 > 0);
+        assertEquals(nectar.power1, nectar.power2, 0);
+        nectar.drive(null, 80);
+        assertTrue(nectar.turret.isAimed());
+        assertEquals(30.0, nectar.turret.getAngleDegrees(), Turret.NECTAR.toleranceDegrees);
     }
 
     @Test public void trimShiftsTheHiveAimCounterClockwise() {

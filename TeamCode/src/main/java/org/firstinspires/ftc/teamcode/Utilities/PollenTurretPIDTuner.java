@@ -23,9 +23,6 @@ PollenTurretPIDTuner extends OpMode {
     public static volatile double kS = Turret.POLLEN.kS;
     public static volatile double toleranceDeg = Turret.POLLEN.toleranceDegrees;
     public static volatile double maxPower = MAX_TRIAL_POWER;
-    public static volatile double largeTurnRateDegPerSec = Turret.POLLEN.largeTurnRateDegPerSec;
-    public static volatile double largeTurnKv = Turret.POLLEN.largeTurnKv;
-    public static volatile double largeTurnPowerRate = Turret.POLLEN.largeTurnPowerRate;
     public static volatile double travelLimitDeg = 35.0;
     public static volatile double targetDeg = 10.0;
     public static volatile boolean encoderReversed = Turret.POLLEN.encoderReversed;
@@ -132,9 +129,8 @@ PollenTurretPIDTuner extends OpMode {
         if (Double.isFinite(trialTargetDeg)) {
             telemetry.addData("targetDeg", trialTargetDeg);
             if (Double.isFinite(angleDeg)) telemetry.addData("errorDeg", trialTargetDeg - angleDeg);
-            telemetry.addData("Trial gains", "kP=%.6f kD=%.6f kS=%.6f cap=%.3f ramp=%.1f deg/s sweep kV=%.6f",
-                    params.kP, params.kD, params.kS, params.maxPower,
-                    params.largeTurnRateDegPerSec, params.largeTurnKv);
+            telemetry.addData("Trial gains", "kP=%.6f kD=%.6f kS=%.6f cap=%.3f",
+                    params.kP, params.kD, params.kS, params.maxPower);
         }
         telemetry.addData("velocityDegPerSec", velocity.getVelocityDegPerSec());
         telemetry.addData("power", turret.getCommandedPower());
@@ -168,9 +164,6 @@ PollenTurretPIDTuner extends OpMode {
         double friction = kS;
         double tolerance = toleranceDeg;
         double powerCap = maxPower;
-        double largeTurnRate = largeTurnRateDegPerSec;
-        double sweepKv = largeTurnKv;
-        double sweepPowerRate = largeTurnPowerRate;
         if (!(limit > TRAVEL_MARGIN_DEG && limit <= 90.0
                 && Math.abs(angleDeg) < limit
                 && Math.abs(target) <= limit - TRAVEL_MARGIN_DEG
@@ -180,11 +173,8 @@ PollenTurretPIDTuner extends OpMode {
         }
         if (!(Double.isFinite(p) && p >= 0.0 && Double.isFinite(d) && d >= 0.0
                 && friction >= 0.0 && friction <= 1.0 && tolerance > 0.0 && tolerance < MIN_STEP_DEG
-                && powerCap > 0.0 && powerCap <= MAX_TRIAL_POWER
-                && Double.isFinite(largeTurnRate) && largeTurnRate >= 0.0
-                && Double.isFinite(sweepKv) && sweepKv >= 0.0
-                && Double.isFinite(sweepPowerRate) && sweepPowerRate >= 0.0)) {
-            status = "Check gains, tolerance, power cap (0 < cap <= 1.0), and large-turn settings";
+                && powerCap > 0.0 && powerCap <= MAX_TRIAL_POWER)) {
+            status = "Check gains, tolerance and power cap (0 < cap <= 1.0)";
             return;
         }
 
@@ -193,9 +183,6 @@ PollenTurretPIDTuner extends OpMode {
         params.kS = friction;
         params.toleranceDegrees = tolerance;
         params.maxPower = powerCap;
-        params.largeTurnRateDegPerSec = largeTurnRate;
-        params.largeTurnKv = sweepKv;
-        params.largeTurnPowerRate = sweepPowerRate;
         params.servo1Reversed = servo1Reversed;
         params.servo2Reversed = servo2Reversed;
         trialTargetDeg = target;

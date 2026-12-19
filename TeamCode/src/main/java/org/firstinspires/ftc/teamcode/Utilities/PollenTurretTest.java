@@ -18,12 +18,13 @@ import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
 public class PollenTurretTest extends OpMode {
     public static double targetAngleDeg = 0.0;
     public static boolean holdTarget = false;
-    public static double manualMaxPower = 0.4;
+    public static double manualMaxPower = 1.0;
 
     public static boolean manualrun = false;
     private static final double STICK_DEADBAND = 0.1;
 
-    private AnalogInput encoder;
+    private final TurretTestBench.VelocityTracker velocity = new TurretTestBench.VelocityTracker();
+    private double unwrappedAngle = Double.NaN;
     private CRServo servo1;
     private CRServo servo2;
     private Turret turret;
@@ -43,7 +44,7 @@ public class PollenTurretTest extends OpMode {
         holdTarget = false;
         wasHolding = false;
 
-        encoder = hardwareMap.get(AnalogInput.class, Turret.POLLEN_ENCODER_PORT);
+        AnalogInput encoder = hardwareMap.get(AnalogInput.class, Turret.POLLEN_ENCODER_PORT);
         servo1 = hardwareMap.get(CRServo.class, "pollenTurret1");
         servo2 = hardwareMap.get(CRServo.class, "pollenTurret2");
         turret = new Turret(
@@ -104,6 +105,8 @@ public class PollenTurretTest extends OpMode {
             holdTarget = false;
             wasHolding = false;
             boolean zeroed = turret.zero();
+            velocity.reset();
+            unwrappedAngle = Double.NaN;
             turret.stop();
             state = zeroed ? "Zeroed" : "Invalid encoder";
             voltage = turret.getLastEncoderVoltage();
@@ -117,13 +120,11 @@ public class PollenTurretTest extends OpMode {
             }
             double limit = Double.isFinite(manualMaxPower)
                     ? Math.min(1.0, Math.abs(manualMaxPower)) : 0.0;
-            power = Range.clip(stick, -1.0, 1.0) * limit;
+            angle = turret.sampleAngleDegrees();
+            voltage = turret.getLastEncoderVoltage();
+            power = Double.isFinite(angle) ? Range.clip(stick, -1.0, 1.0) * limit : 0.0;
             servo1.setPower(Turret.POLLEN.servo1Reversed ? -power : power);
             servo2.setPower(Turret.POLLEN.servo2Reversed ? -power : power);
-            voltage = encoder.getVoltage();
-            angle = Turret.voltageToAngleDegrees(
-                    voltage, Turret.POLLEN.homeVoltage,
-                    Turret.POLLEN.homeAngleDegrees, Turret.POLLEN.encoderReversed);
             state = "Manual";
         } else {
             if (dUp && !prevDpadUp) {
@@ -158,10 +159,6 @@ public class PollenTurretTest extends OpMode {
             voltage = turret.getLastEncoderVoltage();
             angle = turret.getAngleDegrees();
             power = turret.getCommandedPower();
-
-
-
-
         }
 
         prevA = a;
@@ -175,9 +172,12 @@ public class PollenTurretTest extends OpMode {
     }
 
     private void showTelemetry(String state, double voltage, double angle, double power) {
+        unwrappedAngle = TurretTestBench.unwrapNextDegrees(unwrappedAngle, angle);
+        velocity.update(System.nanoTime(), unwrappedAngle);
+        telemetry.addLine("Direct PD | No sweep ramp");
         telemetry.addLine("Left stick: manual | D-pad: 0/90/-90/180 deg");
         telemetry.addLine("Cross/A: hold target | Square/X: zero | Circle/B: stop");
-        telemetry.addData("State", Turret.validVoltage(voltage) ? state : "Invalid encoder");
+        telemetry.addData("State", Double.isFinite(angle) ? state : "Invalid encoder");
         telemetry.addData("Angle (deg)", Double.isFinite(angle) ? angle : 0.0);
         telemetry.addData("Target (deg)", Double.isFinite(targetAngleDeg) ? targetAngleDeg : 0.0);
         telemetry.addData("Error (deg)",
@@ -185,6 +185,8 @@ public class PollenTurretTest extends OpMode {
                         ? turret.getErrorDegrees() : 0.0);
         telemetry.addData("Power", Double.isFinite(power) ? power : 0.0);
         telemetry.addData("Encoder (V)", Double.isFinite(voltage) ? voltage : 0.0);
+        telemetry.addData("Speed (deg/s)", velocity.getVelocityDegPerSec());
+        telemetry.addData("Rejected samples", turret.getRejectedEncoderSamples());
         telemetry.addData("Home (V)",
                 Double.isFinite(Turret.POLLEN.homeVoltage) ? Turret.POLLEN.homeVoltage : 0.0);
         telemetry.update();
