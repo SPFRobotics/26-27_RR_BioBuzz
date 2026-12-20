@@ -53,11 +53,11 @@ public final class Turret {
     public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
 
     static {
-        NECTAR.kP = 0.0048;
+        NECTAR.kP = 0.0043;
         NECTAR.kD = 0.0;
         NECTAR.kS = 0.085;
         NECTAR.maxPower = 1.0;
-        NECTAR.homeVoltage = 2.655;
+        NECTAR.homeVoltage = 2.692;
         NECTAR.encoderMaxVoltage = 3.189;
         NECTAR.encoderReversed = false;
         NECTAR.servo1Reversed = false;
@@ -66,7 +66,7 @@ public final class Turret {
         POLLEN.kP = 0.0038;
         POLLEN.kD = 0.000325;
         POLLEN.kS = 0.085;
-        POLLEN.homeVoltage = 2.202;
+        POLLEN.homeVoltage = 0.28300000000000003;
         POLLEN.encoderMaxVoltage = 3.183;
         POLLEN.encoderReversed = false;
         POLLEN.servo1Reversed = false;

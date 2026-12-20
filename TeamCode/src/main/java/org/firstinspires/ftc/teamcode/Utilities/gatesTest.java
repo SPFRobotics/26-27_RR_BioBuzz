@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.Utilities;
 
-import static org.firstinspires.ftc.teamcode.Subsystems.Transfer.TransferConfig.pollenPose;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
@@ -21,7 +20,7 @@ public class gatesTest extends OpMode {
     @Override
     public void loop() {
 
-        transfer.pollenControl(pollenPose);
+        transfer.pollenOpen();
 
 
     }

@@ -210,14 +210,14 @@ public class TeleOnePlayer extends OpMode {
             transfer.off();
         }
         if (nectarGateClosed) {
-            transfer.nectarBlock();
+            transfer.nectarClose();
         } else {
-            transfer.nectarRelease();
+            transfer.nectarOpen();
         }
         if (pollenGateClosed) {
-            transfer.pollenBlock();
+            transfer.pollenClose();
         } else {
-            transfer.pollenRelease();
+            transfer.pollenOpen();
         }
         if (pushbackRampDown) {
             pushbackRamp.down();
@@ -334,7 +334,8 @@ public class TeleOnePlayer extends OpMode {
         }
         if (transfer != null) {
             transfer.off();
-            transfer.closeGates();
+            transfer.nectarClose();
+            transfer.pollenClose();
         }
         if (intake != null) {
             intake.stop();

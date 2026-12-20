@@ -11,7 +11,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.Transfer.TransferConfig;
 @Utility(name = "nectar pos tuner")
 @Config
 public class NectarPositionTuner extends OpMode {
-    public static double position = TransferConfig.nectarDownPos;
+    public static double position = TransferConfig.nectarClose;
 
     private Servo nectarGate;
 

@@ -128,9 +128,11 @@ private static final Pose TARGET_POSE = new Pose(0, 0);
             transfer.off();
         }
         if (!intakeReversed && gatesClosed) {
-            transfer.closeGates();
+            transfer.nectarClose();
+            transfer.pollenClose();
         } else {
-            transfer.openGates();
+            transfer.nectarOpen();
+            transfer.pollenOpen();
         }
         if (pushbackRampDown) {
             pushbackRamp.down();
@@ -205,7 +207,8 @@ private static final Pose TARGET_POSE = new Pose(0, 0);
         }
         if (transfer != null) {
             transfer.off();
-            transfer.closeGates();
+            transfer.nectarClose();
+            transfer.pollenClose();
         }
         if (intake != null) {
             intake.stop();

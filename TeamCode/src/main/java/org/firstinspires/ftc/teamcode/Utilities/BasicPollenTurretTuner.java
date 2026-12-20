@@ -6,6 +6,7 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
+import org.firstinspires.ftc.teamcode.Subsystems.FlywheelPollen;
 import org.firstinspires.ftc.teamcode.Subsystems.Turret;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
 
@@ -25,6 +26,7 @@ public class BasicPollenTurretTuner extends OpMode {
 
     private final Turret.Params params = new Turret.Params("Pollen tuner", 0.0, 0.0);
     private Turret turret;
+    private FlywheelPollen flywheel;
     private boolean lastZeroToggle;
 
     @Override
@@ -32,7 +34,7 @@ public class BasicPollenTurretTuner extends OpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
         enabled = false;
         lastZeroToggle = zeroToggle;
-
+        flywheel = new FlywheelPollen(hardwareMap);
         params.homeVoltage = Turret.POLLEN.homeVoltage;
         params.encoderMaxVoltage = Turret.POLLEN.encoderMaxVoltage;
         params.encoderMaxRateDegPerSec = Turret.POLLEN.encoderMaxRateDegPerSec;
@@ -65,6 +67,9 @@ public class BasicPollenTurretTuner extends OpMode {
 
     @Override
     public void loop() {
+        flywheel.runAtRPM(3000);
+        flywheel.update();
+
         double target = targetDeg;
         double p = kP;
         double d = kD;
@@ -120,7 +125,7 @@ public class BasicPollenTurretTuner extends OpMode {
         double error = Double.isFinite(angle) ? Turret.wrapDegrees(target - angle) : 0.0;
         double voltage = turret.getLastEncoderVoltage();
 
-        telemetry.addLine("Dashboard: enabled runs/stops | targetDeg & gains update live | zeroToggle zeros");
+        telemetry.addLine("START runs the flywheel | enabled controls the turret | zeroToggle zeros the turret");
         telemetry.addData("status", status);
         telemetry.addData("enabled", enabled);
         telemetry.addData("angleDeg", Double.isFinite(angle) ? angle : 0.0);
@@ -130,12 +135,17 @@ public class BasicPollenTurretTuner extends OpMode {
         telemetry.addData("encoderVoltage", Double.isFinite(voltage) ? voltage : 0.0);
         telemetry.addData("homeVoltage", params.homeVoltage);
         telemetry.addData("isAimed", turret.isAimed());
+        telemetry.addData("Flywheel RPM", flywheel.getRPM());
+        telemetry.addData("Flywheel target RPM", flywheel.getTargetRPM());
         telemetry.update();
     }
 
     @Override
     public void stop() {
         enabled = false;
+        if (flywheel != null) {
+            flywheel.stop();
+        }
         if (turret != null) {
             turret.stop();
         }

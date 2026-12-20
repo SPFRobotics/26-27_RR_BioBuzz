@@ -36,8 +36,6 @@ public class TestOne extends OpMode {
         intake.intake();
         if(activateTransfer){transfer.on();}
 
-        transfer.closeGates();
-
         outtakeN.runAtRPM(2600);
         outtakeP.runAtRPM(2600);
 

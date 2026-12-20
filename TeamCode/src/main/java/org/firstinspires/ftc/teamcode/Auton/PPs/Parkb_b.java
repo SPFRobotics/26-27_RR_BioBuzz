@@ -15,8 +15,9 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
+import org.firstinspires.ftc.teamcode.Subsystems.Transfer.TransferConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "Backwards ParkB", group = "Blueton")
@@ -38,7 +39,10 @@ public class Parkb_b extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        Transfer.closeNectarGateIfPresent(hardwareMap);
+        Servo nectarGate = hardwareMap.tryGet(Servo.class, "nectarGate");
+        if (nectarGate != null) {
+            nectarGate.setPosition(TransferConfig.nectarClose);
+        }
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
         follower.setPose(start);
