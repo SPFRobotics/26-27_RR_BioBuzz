@@ -16,6 +16,8 @@ public class IntakeTransfertest extends OpMode {
     public void init() {
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
+        transfer.pollenClose();
+        transfer.nectarClose();
     }
 
     @Override
@@ -24,5 +26,16 @@ public class IntakeTransfertest extends OpMode {
         intake.intake();
         transfer.on();
 
+        if (gamepad1.left_bumper) {
+            transfer.pollenOpen();
+        } else {
+            transfer.pollenClose();
+        }
+
+        if (gamepad1.right_bumper) {
+            transfer.nectarOpen();
+        } else {
+            transfer.nectarClose();
+        }
     }
 }

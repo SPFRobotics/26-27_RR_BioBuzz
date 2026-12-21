@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
 
+import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -11,16 +12,16 @@ public class Transfer {
     DcMotor transfer;
     Servo pollenGate;
     Servo nectarGate;
-
+@Config
     public static class TransferConfig{
 
-        public static double pollenOpen=0;
+        public static double pollenOpen=0.48;
 
-        public static double pollenClose=1;
+        public static double pollenClose=0.35;
 
-        public static double nectarOpen=0;
+        public static double nectarOpen=0.65;
 
-        public static double nectarClose=1;
+        public static double nectarClose=0.792;
 
 
 

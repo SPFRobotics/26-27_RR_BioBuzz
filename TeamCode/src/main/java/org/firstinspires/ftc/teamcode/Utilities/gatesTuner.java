@@ -18,7 +18,7 @@ public class gatesTuner extends OpMode {
     public void loop() {
 
         transfer.pollenOpen();
-        transfer.nectarOpen();
+        //transfer.nectarOpen();
 
     }
 }
