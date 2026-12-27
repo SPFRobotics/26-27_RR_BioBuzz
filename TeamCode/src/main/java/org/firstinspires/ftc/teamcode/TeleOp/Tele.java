@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
 import org.firstinspires.ftc.teamcode.Subsystems.TurretPair;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.Utilities.LedLights;
+import org.firstinspires.ftc.teamcode.Utilities.MatchBuzzers;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "TeleOp", group = "TeleOp")
@@ -29,6 +30,7 @@ public class Tele extends OpMode {
     private Follower follower;
     private Intake intake;
     private LedLights leds;
+    private MatchBuzzers matchBuzzers;
     private Limelight limelight;
     private Lift lift;
 
@@ -67,6 +69,7 @@ public class Tele extends OpMode {
         pushbackRamp = new PushbackRamp(hardwareMap);
         lift = new Lift(hardwareMap);
         leds = new LedLights(hardwareMap);
+        matchBuzzers = new MatchBuzzers(gamepad1);
         stopAll();
         updateLeds();
 
@@ -116,6 +119,7 @@ public class Tele extends OpMode {
         flywheelEnabled = true;
         updateFlywheels(getDistanceToTarget());
         turrets.trackHive();
+        matchBuzzers.start();
         updateLeds();
     }
 
@@ -237,6 +241,7 @@ public class Tele extends OpMode {
         double distance = getDistanceToTarget();
         updateFlywheels(distance);
         lift.update();
+        matchBuzzers.update();
         updateLeds();
 
         addControlTelemetry();
@@ -289,12 +294,18 @@ public class Tele extends OpMode {
         telemetry.addData("Pos: ", follower.pose());
         telemetry.addLine("GP1 Options: reset drive reference with robot facing your driver station");
         telemetry.addData("GP1 D-pad Up - Hold to aim", gamepad1.dpad_up ? "Held" : "Manual turn");
+        if (matchBuzzers != null) {
+            matchBuzzers.addTelemetry(telemetry);
+        }
         turrets.addTelemetry(telemetry);
         limelight.addTelemetry(telemetry);
     }
 
     @Override
     public void stop() {
+        if (matchBuzzers != null) {
+            matchBuzzers.stop();
+        }
         if (leds != null) {
             leds.disableLeds();
         }
