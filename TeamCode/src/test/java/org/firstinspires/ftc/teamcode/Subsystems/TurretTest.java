@@ -835,7 +835,7 @@ public class TurretTest {
 
     @Test public void calibratedTurretsZeroAtMeasuredHomeVoltagesAndDriveForwardServos() {
         Fixture pollen = new Fixture(Turret.POLLEN, Alliance.BLUE);
-        pollen.voltage = 2.202;
+        pollen.voltage = 0.283;
         pollen.turret.holdAngle(30);
         pollen.update(null);
         assertEquals(0.0, pollen.turret.getAngleDegrees(), 1e-9);
@@ -844,7 +844,7 @@ public class TurretTest {
         assertEquals(pollen.power1, pollen.power2, 0);
 
         Fixture nectar = new Fixture(Turret.NECTAR, Alliance.BLUE);
-        nectar.voltage = 2.655;
+        nectar.voltage = 2.692;
         nectar.turret.holdAngle(30);
         nectar.update(null);
         assertEquals(0.0, nectar.turret.getAngleDegrees(), 1e-9);

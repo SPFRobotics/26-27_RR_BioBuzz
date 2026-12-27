@@ -148,7 +148,7 @@ public void runAtDistance(double distance) {
         }
         previousError = error;
         hasPreviousError = true;
-        motor.setPower(Range.clip(power, -1.0, 1.0));
+        motor.setPower(-(Range.clip(power, -1.0, 1.0)));
     }
 
     //run on stop duh

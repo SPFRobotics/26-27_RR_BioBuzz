@@ -6,6 +6,7 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
+import org.firstinspires.ftc.teamcode.Subsystems.FlywheelNectar;
 import org.firstinspires.ftc.teamcode.Subsystems.Turret;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
 
@@ -29,6 +30,7 @@ public class BasicNectarTurretTuner extends OpMode {
 
     private final Turret.Params params = new Turret.Params("Nectar tuner", 0.0, 0.0);
     private Turret turret;
+    private FlywheelNectar flywheel;
     private boolean lastZeroToggle;
     private double minInitVoltage = Double.POSITIVE_INFINITY;
     private double maxInitVoltage = Double.NEGATIVE_INFINITY;
@@ -40,6 +42,7 @@ public class BasicNectarTurretTuner extends OpMode {
         lastZeroToggle = zeroToggle;
         minInitVoltage = Double.POSITIVE_INFINITY;
         maxInitVoltage = Double.NEGATIVE_INFINITY;
+        flywheel = new FlywheelNectar(hardwareMap);
 
         params.homeVoltage = Turret.NECTAR.homeVoltage;
         params.encoderMaxVoltage = Turret.NECTAR.encoderMaxVoltage;
@@ -84,6 +87,9 @@ public class BasicNectarTurretTuner extends OpMode {
 
     @Override
     public void loop() {
+        flywheel.runAtRPM(3000);
+        flywheel.update();
+
         double target = targetDeg;
         double p = kP;
         double d = kD;
@@ -162,7 +168,7 @@ public class BasicNectarTurretTuner extends OpMode {
         double error = Double.isFinite(angle) ? Turret.wrapDegrees(target - angle) : 0.0;
         double voltage = turret.getLastEncoderVoltage();
 
-        telemetry.addLine("Dashboard: enabled runs/stops | targetDeg & gains update live | zeroToggle zeros");
+        telemetry.addLine("START runs the flywheel | enabled controls the turret | zeroToggle zeros the turret");
         telemetry.addData("status", status);
         telemetry.addData("enabled", enabled);
         telemetry.addData("angleDeg", Double.isFinite(angle) ? angle : 0.0);
@@ -176,12 +182,17 @@ public class BasicNectarTurretTuner extends OpMode {
             telemetry.addData("maxInitVoltage", maxInitVoltage);
         }
         telemetry.addData("isAimed", turret.isAimed());
+        telemetry.addData("Flywheel RPM", flywheel.getRPM());
+        telemetry.addData("Flywheel target RPM", flywheel.getTargetRPM());
         telemetry.update();
     }
 
     @Override
     public void stop() {
         enabled = false;
+        if (flywheel != null) {
+            flywheel.stop();
+        }
         if (turret != null) {
             turret.stop();
         }

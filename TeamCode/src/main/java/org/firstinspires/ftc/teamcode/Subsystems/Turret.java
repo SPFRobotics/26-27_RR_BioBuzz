@@ -57,7 +57,7 @@ public final class Turret {
         NECTAR.kD = 0.0;
         NECTAR.kS = 0.085;
         NECTAR.maxPower = 1.0;
-        NECTAR.homeVoltage = 2.692;
+        NECTAR.homeVoltage = 2.4130000000000003;
         NECTAR.encoderMaxVoltage = 3.189;
         NECTAR.encoderReversed = false;
         NECTAR.servo1Reversed = false;

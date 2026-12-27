@@ -16,8 +16,12 @@ public final class TurretPair {
     }
 
     public void trackHive() {
-        nectar.trackHive();
-        pollen.trackHive();
+        trackHive(null);
+    }
+
+    public void trackHive(Turret.Cell cell) {
+        nectar.trackHive(cell);
+        pollen.trackHive(cell);
     }
 
     public void update(Pose robotPose) {

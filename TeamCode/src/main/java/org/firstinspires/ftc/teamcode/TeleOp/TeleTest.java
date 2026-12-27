@@ -20,8 +20,7 @@ public class TeleTest extends OpMode {
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
         resetMechanisms();
-        telemetry.addLine("Toggle intake (X), transfer (Y), nectar (LB), pollen (RB)");
-        telemetry.addLine("Hold D-pad Down to reverse both motors");
+
     }
 
     @Override
@@ -32,7 +31,6 @@ public class TeleTest extends OpMode {
     @Override
     public void loop() {
         boolean reverse = gamepad1.dpad_down;
-        // Consume presses during reverse so they don't change what resumes on release.
         if (gamepad1.xWasPressed() && !reverse) {
             intakeEnabled = !intakeEnabled;
         }
@@ -61,11 +59,7 @@ public class TeleTest extends OpMode {
             else transfer.pollenClose();
         }
 
-        telemetry.addData("X / Square - Intake", reverse ? "Reverse" : intakeEnabled ? "On" : "Off");
-        telemetry.addData("Y / Triangle - Transfer", reverse ? "Reverse" : transferEnabled ? "On" : "Off");
-        telemetry.addData("LB / L1 - Nectar", nectarOpen ? "Open" : "Closed");
-        telemetry.addData("RB / R1 - Pollen", pollenOpen ? "Open" : "Closed");
-        telemetry.addLine("Hold D-pad Down to reverse both motors");
+
     }
 
     @Override

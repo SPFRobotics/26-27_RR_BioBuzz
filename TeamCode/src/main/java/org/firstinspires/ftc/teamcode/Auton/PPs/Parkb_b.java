@@ -18,6 +18,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer.TransferConfig;
+import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "Backwards ParkB", group = "Blueton")
@@ -25,10 +26,10 @@ public class Parkb_b extends LinearOpMode {
 
     private Follower follower;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    private static final PoseFactory poseFactory = PoseFactory.degrees();
 
     private final Pose path1 = poseFactory.of(128.314, 47.2438, 90);
-    private final Pose  start = poseFactory.of(132.8907, 62.804, 90);
+    public static final Pose START = poseFactory.of(132.8907, 62.804, 90);
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -43,9 +44,10 @@ public class Parkb_b extends LinearOpMode {
         if (nectarGate != null) {
             nectarGate.setPosition(TransferConfig.nectarClose);
         }
+        AutoCache.clear();
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
-        follower.setPose(start);
+        follower.setPose(START);
         follower.update();
 
         waitForStart();
@@ -53,6 +55,7 @@ public class Parkb_b extends LinearOpMode {
 
         while (opModeIsActive()) {
             follower.update();
+            AutoCache.save(follower.pose(), AutoCache.Alliance.BLUE);
             Scheduler.execute();
 
             telemetry.addData("x", follower.pose().x());
@@ -69,6 +72,6 @@ public class Parkb_b extends LinearOpMode {
     }
 
     public Path path1() {
-        return Paths.line(start, path1).constant(path1);
+        return Paths.line(START, path1).constant(path1);
     }
 }

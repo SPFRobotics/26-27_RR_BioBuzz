@@ -44,8 +44,8 @@ public class LedLights {
 
     //Constructor
     public LedLights(HardwareMap hardwareMap) {
-        this(hardwareMap.get(Servo.class, "leftLed"),
-                hardwareMap.get(Servo.class, "rightLed"), new ElapsedTime()::seconds);
+        this(hardwareMap.get(Servo.class, "leftLED"),
+                hardwareMap.get(Servo.class, "rightLED"), new ElapsedTime()::seconds);
     }
 
     LedLights(Servo leftLed, Servo rightLed, DoubleSupplier cycleSeconds) {
