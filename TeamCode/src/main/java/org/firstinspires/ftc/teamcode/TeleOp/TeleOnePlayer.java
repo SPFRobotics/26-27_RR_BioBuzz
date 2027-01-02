@@ -24,8 +24,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class TeleOnePlayer extends OpMode {
     private static final double PRECISION_DRIVE_SCALE = 0.35;
     private static final double PRECISION_TRIGGER_THRESHOLD = 0.1;
-    private static final double POLLEN_RPM = 2700;
-    private static final double NECTAR_RPM = 3525;
+    private static final double POLLEN_RPM = 2100;
+    private static final double NECTAR_RPM = 2150;
 
     private Follower follower;
     private Intake intake;

@@ -51,7 +51,7 @@ public final class Turret {
         }
     }
 
-    public static Params NECTAR = new Params("Nectar", -4.51, 4.19);
+    public static Params NECTAR = new Params("Nectar", -4.51, 4.45);
     public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
 
     static {
