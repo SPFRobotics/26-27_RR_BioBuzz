@@ -13,7 +13,7 @@ public class OnePlayerControlsTest {
 
     @Test public void buttonsHeldAtPlayDoNotActivateMechanisms() {
         pad.left_bumper = pad.right_bumper = pad.dpad_down = true;
-        pad.x = pad.b = pad.dpad_right = true;
+        pad.x = pad.a = pad.b = pad.dpad_right = true;
         pad.right_trigger = 1;
         OnePlayerControls held = new OnePlayerControls(pad);
         held.update(pad, 0);
@@ -22,7 +22,23 @@ public class OnePlayerControlsTest {
         assertFalse(held.flywheelsEnabled);
         assertFalse(held.intakeEnabled);
         assertFalse(held.transferEnabled);
+        assertFalse(held.rampDown);
         assertEquals(0, held.reversePower, 0);
+    }
+
+    @Test public void rampStartsUpAndTogglesOncePerPress() {
+        assertFalse(controls.rampDown);
+        pad.a = true;
+        controls.update(pad, 0);
+        assertTrue(controls.rampDown);
+        controls.update(pad, 0.02);
+        assertTrue(controls.rampDown);
+        pad.a = false;
+        controls.update(pad, 0.04);
+        assertTrue(controls.rampDown);
+        pad.a = true;
+        controls.update(pad, 0.06);
+        assertFalse(controls.rampDown);
     }
 
     @Test public void gatesToggleIndependentlyAndTriggerRestoresPreviousSelection() {

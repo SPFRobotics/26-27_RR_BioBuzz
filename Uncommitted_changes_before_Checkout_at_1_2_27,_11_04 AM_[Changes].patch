@@ -1,0 +1,796 @@
+Subject: [PATCH] Uncommitted changes before Checkout at 1/2/27, 11:04 AM [Changes]
+---
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/PushbackRamp.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/PushbackRamp.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/PushbackRamp.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/PushbackRamp.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/PushbackRamp.java	(date 1798849377735)
+@@ -1,6 +1,5 @@
+ package org.firstinspires.ftc.teamcode.Subsystems;
+ 
+-import static org.firstinspires.ftc.teamcode.Utilities.FlowerTest.offset;
+ 
+ import com.acmerobotics.dashboard.config.Config;
+ import com.qualcomm.robotcore.hardware.HardwareMap;
+@@ -8,33 +7,28 @@
+ 
+ @Config
+ public class PushbackRamp {
+-    public static double downPosition = 0.61;
++    public static double downPosition = 0.13;
+ 
+-    public static double upPosition = 0.177;
++    public static double upPosition = 0.61;
+ 
+    // public static double floatPos = 0.4;
+ 
+-    Servo left;
+-    Servo right;
++    Servo servo;
+ 
+-    public PushbackRamp(HardwareMap hardwaremap, String servo1, String servo2) {
++    public PushbackRamp(HardwareMap hardwaremap, String servoz) {
+ 
+-        left = hardwaremap.get(Servo.class, servo1);
+-        right = hardwaremap.get(Servo.class, servo2);
++        servo = hardwaremap.get(Servo.class, servoz);
+ 
+-        right.setDirection(Servo.Direction.REVERSE);
+-        left.setDirection(Servo.Direction.REVERSE);
+-        left.setDirection(Servo.Direction.FORWARD);
++        servo.setDirection(Servo.Direction.REVERSE);
+ 
+     }
+ 
+     public PushbackRamp(HardwareMap hardwareMap){
+-        this(hardwareMap, "pushbackLeft", "pushbackRight");
++        this(hardwareMap, "pushback");
+     }
+ 
+     public void setPos(double pos) {
+-        left.setPosition(pos);
+-        right.setPosition(pos-offset);
++        servo.setPosition(pos);
+     }
+ 
+ 
+@@ -47,14 +41,7 @@
+         setPos(upPosition);
+ 
+     }
+-/*
+-    public void floater(){
+-        left.setPosition(floatPos);
+-        right.setPosition(floatPos);
+-    }
+ 
+-
+- */
+ 
+ 
+ 
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/Turret.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/Turret.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/Turret.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/Turret.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/Turret.java	(date 1798864479413)
+@@ -38,6 +38,8 @@
+         public double kS = 0.04;
+         public double kV = 0.0;
+         public double maxPower = 1.0;
++        // Limits how fast servo power ramps up (power/sec) to prevent dual-MK2 startup inrush/backlash jitter; 0 disables.
++        public double maxPowerAccelPerSec = 0.0;
+         public double toleranceDegrees = 2.0;
+         // Once correction starts, finish closer to target before releasing feedback.
+         public double feedbackHysteresisDegrees = 0.0;
+@@ -54,25 +56,30 @@
+ 
+     static {
+         NECTAR.kP = 0.0043;
+-        NECTAR.kD = 0.0;
+-        NECTAR.kS = 0.085;
++        NECTAR.kD = 0;
++        NECTAR.kS = 0.097;
+         NECTAR.maxPower = 1.0;
+-        NECTAR.homeVoltage = 2.4130000000000003;
++        NECTAR.maxPowerAccelPerSec = 6.0;
++        NECTAR.homeVoltage = 2.667;
+         NECTAR.encoderMaxVoltage = 3.189;
+         NECTAR.encoderReversed = false;
+         NECTAR.servo1Reversed = false;
+         NECTAR.servo2Reversed = false;
++        NECTAR.encoderMaxRateDegPerSec = 900.0;
++        NECTAR.feedbackHysteresisDegrees = 0.5;
+ 
+-        POLLEN.kP = 0.0038;
+-        POLLEN.kD = 0.000325;
+-        POLLEN.kS = 0.085;
+-        POLLEN.homeVoltage = 0.28300000000000003;
++        POLLEN.kP = 0.0048;
++        POLLEN.kD = 0;
++        POLLEN.kS = 0.090;
++        POLLEN.maxPower = 1.0;
++        POLLEN.maxPowerAccelPerSec = 6.0;
++        POLLEN.homeVoltage = 0.735;
+         POLLEN.encoderMaxVoltage = 3.183;
+         POLLEN.encoderReversed = false;
+         POLLEN.servo1Reversed = false;
+         POLLEN.servo2Reversed = false;
+-        POLLEN.encoderMaxRateDegPerSec = 1000.0;
+-        POLLEN.feedbackHysteresisDegrees = 0.8;
++        POLLEN.encoderMaxRateDegPerSec = 900.0;
++        POLLEN.feedbackHysteresisDegrees = 0.5;
+     }
+ 
+     public static final String NECTAR_ENCODER_PORT = "NectarServoE";
+@@ -87,7 +94,9 @@
+ 
+     private static final double FIELD_CENTER = 72.0;
+     private static final double HALF_TURN_HYSTERESIS_DEGREES = 5.0;
+-    private static final double DERIVATIVE_FILTER_SECONDS = 0.015;
++    private static final double DERIVATIVE_FILTER_SECONDS = 0.030;
++    private static final double DEFAULT_ACCEL_STEP_SECONDS = 0.02;
++    private static final double MAX_ACCEL_STEP_SECONDS = 0.05;
+     private static final double ENCODER_JUMP_MARGIN_DEGREES = 2.0;
+     private static final double ENCODER_TIMEOUT_SECONDS = 0.04;
+     public static final double ENCODER_MAX_VOLTAGE = 3.3;
+@@ -269,13 +278,43 @@
+         feedbackActive = distance > (feedbackActive ? finishTolerance : tolerance);
+         double command = params.kV * targetRate;
+         if (feedbackActive) {
+-            command += params.kP * controlError + params.kD * filteredErrorRate
++            double feedback = params.kP * controlError + params.kD * filteredErrorRate
+                     + params.kS * Math.signum(controlError);
++            // Derivative spikes from analog noise or backlash must not reverse CRServos
++            // away from a target they have not reached yet (0 power already brakes MK2s).
++            if ((params.kP > 0.0 || params.kS > 0.0) && feedback * controlError < 0.0) {
++                feedback = 0.0;
++            }
++            command += feedback;
+         }
+-        applyPower(command);
++        applyPower(limitPowerAcceleration(command, seconds));
+         hasPrevious = true;
+     }
+ 
++    private double limitPowerAcceleration(double requested, double seconds) {
++        if (!Double.isFinite(requested) || requested == 0.0) {
++            return 0.0;
++        }
++        double accel = params.maxPowerAccelPerSec;
++        if (!Double.isFinite(accel) || accel <= 0.0) {
++            return requested;
++        }
++        double stepSeconds = seconds > 0.0
++                ? Math.min(MAX_ACCEL_STEP_SECONDS, seconds) : DEFAULT_ACCEL_STEP_SECONDS;
++        double staticFloor = Double.isFinite(params.kS) && params.kS > 0.0 ? params.kS : 0.0;
++        double absRequested = Math.abs(requested);
++        if (power * requested > 0.0) {
++            double absPower = Math.abs(power);
++            if (absRequested <= absPower) {
++                return requested;
++            }
++            double maxMag = Math.max(absPower, staticFloor) + accel * stepSeconds;
++            return absRequested > maxMag ? Math.copySign(maxMag, requested) : requested;
++        }
++        double maxMag = staticFloor + accel * stepSeconds;
++        return absRequested > maxMag ? Math.copySign(maxMag, requested) : requested;
++    }
++
+     private void aimAtHive(Pose robot) {
+         if (robot == null || !Double.isFinite(robot.x()) || !Double.isFinite(robot.y())
+                 || !Double.isFinite(robot.heading())) {
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelNectar.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelNectar.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelNectar.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelNectar.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelNectar.java	(date 1798863640024)
+@@ -19,8 +19,8 @@
+         public static double kP = 0.0097;
+         public static double kI = 0.0;
+         public static double kD = 0.000001;
+-        public static double kV = 0.000353;
+-        public static double kS = 0.04;
++        public static double kV = 0.000462;
++        public static double kS = 0.115;
+         public static double rpmTolerance = 100;
+ 
+     }
+@@ -33,7 +33,7 @@
+     public static double kS = FlywheelVarsNectar.kS;
+     public static double rpmTolerance = FlywheelVarsNectar.rpmTolerance;
+     private static final double ticks = 28.0;
+-    private static final double gearRatio = 25.0 / 28.0;
++    private static final double gearRatio = 16.0 / 15;
+     private static final double flywheelTicks =
+             ticks * gearRatio;
+ 
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/FlowerTest.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/FlowerTest.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/FlowerTest.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/FlowerTest.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/FlowerTest.java	(date 1798844832249)
+@@ -14,7 +14,6 @@
+ 
+     public static double flowerTestPos=0;
+ 
+-    public static double offset = 0;
+ 
+     PushbackRamp ramp;
+     @Override
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelPollen.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelPollen.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelPollen.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelPollen.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Subsystems/FlywheelPollen.java	(date 1798863640031)
+@@ -19,8 +19,8 @@
+         public static double kP = 0.0043;
+         public static double kI = 0.0;
+         public static double kD = 0.000001;
+-        public static double kV = 0.00042493;
+-        public static double kS = 0.079;
++        public static double kV = 0.000446;
++        public static double kS = 0.145;
+         public static double rpmTolerance = 100.0;
+ 
+     }
+@@ -33,7 +33,7 @@
+     public static double kS = FlywheelVars.kS;
+     public static double rpmTolerance = FlywheelVars.rpmTolerance;
+     private static final double ticks = 28.0;
+-    private static final double gearRatio = 28.0 / 28.0;
++    private static final double gearRatio = 17.0 / 16.0;
+     private static final double flywheelTicks =
+             ticks * gearRatio;
+ 
+Index: TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Subsystems/TurretTest.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Subsystems/TurretTest.java b/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Subsystems/TurretTest.java
+--- a/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Subsystems/TurretTest.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/Subsystems/TurretTest.java	(date 1798860405099)
+@@ -586,7 +586,8 @@
+         f.update(null);
+         assertEquals(125, f.turret.getErrorDegrees(), 1e-9);
+         assertFalse(f.turret.isAimed());
+-        assertEquals(f.params.kP * 125 + f.params.kS, f.logicalPower(), 1e-9);
++        double expectedStart = f.params.kS + f.params.maxPowerAccelPerSec * LOOP_SECONDS;
++        assertEquals(expectedStart, f.logicalPower(), 1e-9);
+         assertEquals(f.power1, f.power2, 0);
+         f.drive(null, 105);
+         assertTrue(f.turret.isAimed());
+@@ -595,7 +596,7 @@
+         assertEquals(0, f.power2, 0);
+     }
+ 
+-    @Test public void pollenCellHandoffUsesTheFullErrorImmediately() {
++    @Test public void pollenCellHandoffStartsImmediatelyAndRampsSmoothly() {
+         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+         f.turret.trackHive();
+         f.update(pose(100, 100, 0));
+@@ -609,8 +610,8 @@
+         f.update(after);
+         double error = f.turret.getErrorDegrees();
+         assertTrue(Math.abs(error) > 100);
+-        double expected = Math.min(1.0, f.params.kP * Math.abs(error) + f.params.kS);
+-        assertEquals(Math.copySign(expected, error), f.logicalPower(), 1e-9);
++        double expectedStart = f.params.kS + f.params.maxPowerAccelPerSec * LOOP_SECONDS;
++        assertEquals(Math.copySign(expectedStart, error), f.logicalPower(), 1e-9);
+         assertEquals(f.power1, f.power2, 0);
+     }
+ 
+@@ -670,17 +671,22 @@
+         assertTrue(f.logicalPower() > 0);
+     }
+ 
+-    @Test public void pollenHasNoSpeedOrPowerRampAboveOneHundredDegrees() {
++    @Test public void pollenRampsConsistentlyAcrossAllLargeStepsWithoutDiscontinuity() {
+         for (int direction : new int[]{-1, 1}) {
+             for (int step : new int[]{90, 99, 100, 101, 110, 120, 150, 179}) {
+                 Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+-                double expected = Math.min(1.0, 0.0038 * step + 0.085);
+-                for (int i = 0; i < 5; i++) {
++                double targetPower = Math.min(1.0, f.params.kP * step + f.params.kS);
++                double previous = 0.0;
++                for (int i = 0; i < 10; i++) {
+                     f.turret.holdAngle(direction * step);
+                     f.update(null);
+-                    assertEquals(direction * expected, f.logicalPower(), 1e-9);
++                    double along = direction * f.logicalPower();
++                    assertTrue(along >= previous - 1e-9);
++                    assertTrue(along <= targetPower + 1e-9);
++                    previous = along;
+                     assertEquals(f.power1, f.power2, 0);
+                 }
++                assertEquals(direction * targetPower, f.logicalPower(), 1e-9);
+             }
+         }
+     }
+@@ -720,56 +726,133 @@
+         for (int direction : new int[]{-1, 1}) {
+             Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+             // Simulate 400 deg/s across the analog seam.
+-            double previous = 1.0;
++            boolean braking = false;
++            double previous = 0.0;
+             for (int i = 0; i <= 14; i++) {
+                 f.turnTo(direction * (-80 + 8 * i));
+                 f.turret.holdAngle(direction * 95);
+                 f.update(null);
+                 double along = direction * f.logicalPower();
+-                assertTrue(along > 0.0 && along <= previous + 1e-9);
++                assertTrue(along > 0.0);
++                if (along < previous - 1e-9) {
++                    braking = true;
++                }
++                if (braking) {
++                    assertTrue(along <= previous + 1e-9);
++                }
+                 previous = along;
+                 assertEquals(f.power1, f.power2, 0);
+             }
++            assertTrue(braking);
+             assertEquals(0, f.turret.getRejectedEncoderSamples());
+         }
+     }
+ 
+-    @Test public void pollenLongStepsSettleInBothDirectionsWithIrregularLoopTiming() {
+-        for (int step : new int[]{-179, -150, -105, -90, 90, 105, 150, 179, 180}) {
+-            Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+-            double start = -step / 2.0;
+-            f.turnTo(start);
+-            double speed = 0;
+-            double peakSpeed = 0;
+-            double lowestSincePeak = 0;
+-            for (int i = 0; i < 180; i++) {
+-                double dt = (i % 3 == 0) ? 0.009 : 0.022;
+-                f.nanos += Math.round(dt * 1e9);
+-                f.turret.holdAngle(start + step);
+-                f.turret.update(null);
+-                double logical = f.logicalPower();
+-                if (i > 3 && Math.abs(f.turret.getErrorDegrees()) > 25) {
+-                    assertTrue("power dropped during " + step, Math.signum(step) * logical > f.params.kS);
+-                }
+-                double desired = Math.signum(logical) * Math.max(0, Math.abs(logical) - 0.07) * 800;
+-                speed += (desired - speed) * dt / 0.040;
+-                // Look for slowing down and speeding back up anywhere during the move.
+-                double along = Math.signum(step) * speed;
+-                if (!f.turret.isAimed()) {
+-                    double rebound = Math.min(peakSpeed, along) - lowestSincePeak;
+-                    assertTrue("speed dip during " + step, rebound <= 0.10 * peakSpeed);
+-                    if (along > peakSpeed) {
+-                        peakSpeed = along;
+-                        lowestSincePeak = along;
+-                    } else {
+-                        lowestSincePeak = Math.min(lowestSincePeak, along);
+-                    }
+-                }
+-                f.turnTo(f.physicalDegrees + speed * dt);
+-            }
+-            assertTrue("did not settle at " + step, f.turret.isAimed());
+-            assertEquals(0, f.power1, 0);
+-            assertEquals(0, f.power2, 0);
++    @Test public void nectarRejectsAWrapSpikeAndStopsIfItPersists() {
++        Fixture f = new Fixture(Turret.NECTAR, Alliance.BLUE);
++        double seamAngle = Turret.voltageToAngleDegrees(3.186, Turret.NECTAR);
++        f.turret.holdAngle(Turret.wrapDegrees(seamAngle + 30));
++        f.voltage = 3.186;
++        f.update(null);
++        double before = f.turret.getAngleDegrees();
++
++        f.voltage = 1.60;
++        f.update(null);
++        assertEquals(before, f.turret.getAngleDegrees(), 0);
++        assertEquals(1, f.turret.getRejectedEncoderSamples());
++        f.update(null);
++        assertEquals(0, f.power1, 0);
++
++        f.voltage = 0.004;
++        f.update(null);
++        assertEquals(Turret.voltageToAngleDegrees(0.004, Turret.NECTAR),
++                f.turret.getAngleDegrees(), 1e-9);
++        assertTrue(f.logicalPower() > 0);
++    }
++
++    @Test public void derivativeSpikeNeverReversesFeedbackAwayFromTarget() {
++        for (Turret.Params turretParams : new Turret.Params[]{Turret.NECTAR, Turret.POLLEN}) {
++            Fixture f = new Fixture(turretParams, Alliance.BLUE);
++            f.turret.holdAngle(25);
++            f.update(null);
++            assertTrue(f.logicalPower() > 0);
++
++            // Inject a 16-degree ground-bounce / ADC glitch toward target that slips under the
++            // spike threshold; damping must brake toward zero rather than driving backward.
++            f.turnTo(16);
++            f.update(null);
++            assertTrue("reversed before target on " + turretParams.homeVoltage, f.logicalPower() >= 0.0);
++        }
++    }
++
++    @Test public void powerAccelLimitRampsStartupAndReversalsWithoutDelayingBraking() {
++        Turret.Params params = new Turret.Params("Slew", 0, 0);
++        params.kP = 0.01;
++        params.kD = 0.0;
++        params.kS = 0.09;
++        params.maxPowerAccelPerSec = 6.0;
++        Fixture f = new Fixture(params, Alliance.BLUE);
++
++        f.turret.holdAngle(120);
++        f.update(null);
++        assertEquals(0.21, f.logicalPower(), 1e-9);
++        f.update(null);
++        assertEquals(0.33, f.logicalPower(), 1e-9);
++
++        // Deceleration drops immediately with no ramp lag.
++        f.turnTo(110);
++        f.update(null);
++        assertEquals(0.19, f.logicalPower(), 1e-9);
++
++        // Reversal from +110 deg toward 0 deg (-110 deg error) cuts the old direction
++        // immediately and ramps gently into the new direction.
++        f.turret.holdAngle(0);
++        f.update(null);
++        assertEquals(-0.21, f.logicalPower(), 1e-9);
++
++        // Stop still cuts to zero immediately.
++        f.turret.stop();
++        assertEquals(0.0, f.logicalPower(), 0);
++    }
++
++    @Test public void calibratedTurretsLongStepsSettleInBothDirectionsWithIrregularLoopTiming() {
++        for (Turret.Params turretParams : new Turret.Params[]{Turret.NECTAR, Turret.POLLEN}) {
++            for (int step : new int[]{-179, -150, -105, -90, 90, 105, 150, 179, 180}) {
++                Fixture f = new Fixture(turretParams, Alliance.BLUE);
++                double start = -step / 2.0;
++                f.turnTo(start);
++                double speed = 0;
++                double peakSpeed = 0;
++                double lowestSincePeak = 0;
++                for (int i = 0; i < 180; i++) {
++                    double dt = (i % 3 == 0) ? 0.009 : 0.022;
++                    f.nanos += Math.round(dt * 1e9);
++                    f.turret.holdAngle(start + step);
++                    f.turret.update(null);
++                    double logical = f.logicalPower();
++                    if (i > 3 && Math.abs(f.turret.getErrorDegrees()) > 25) {
++                        assertTrue("power dropped during " + step, Math.signum(step) * logical > f.params.kS);
++                    }
++                    double desired = Math.signum(logical) * Math.max(0, Math.abs(logical) - 0.07) * 800;
++                    speed += (desired - speed) * dt / 0.040;
++                    // Look for slowing down and speeding back up anywhere during the move.
++                    double along = Math.signum(step) * speed;
++                    if (!f.turret.isAimed()) {
++                        double rebound = Math.min(peakSpeed, along) - lowestSincePeak;
++                        assertTrue("speed dip during " + step, rebound <= 0.10 * peakSpeed);
++                        if (along > peakSpeed) {
++                            peakSpeed = along;
++                            lowestSincePeak = along;
++                        } else {
++                            lowestSincePeak = Math.min(lowestSincePeak, along);
++                        }
++                    }
++                    f.turnTo(f.physicalDegrees + speed * dt);
++                }
++                assertTrue("did not settle at " + step, f.turret.isAimed());
++                assertEquals(0, f.power1, 0);
++                assertEquals(0, f.power2, 0);
++            }
+         }
+     }
+ 
+@@ -812,15 +895,15 @@
+         assertEquals(0, f.power1, 0);
+     }
+ 
+-    @Test public void pollenNewTargetImmediatelyReversesTunedPower() {
++    @Test public void pollenNewTargetImmediatelyReversesDirectionWithoutInrushSlam() {
+         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
+-        double expected = f.params.kP * 160 + f.params.kS;
++        double expectedStart = f.params.kS + f.params.maxPowerAccelPerSec * LOOP_SECONDS;
+         f.turret.holdAngle(160);
+         f.update(null);
+-        assertEquals(expected, f.logicalPower(), 1e-9);
++        assertEquals(expectedStart, f.logicalPower(), 1e-9);
+         f.turret.holdAngle(-160);
+         f.update(null);
+-        assertEquals(-expected, f.logicalPower(), 1e-9);
++        assertEquals(-expectedStart, f.logicalPower(), 1e-9);
+         f.turret.stop();
+         assertEquals(0.0, f.power1, 0);
+         assertEquals(0.0, f.power2, 0);
+@@ -835,7 +918,7 @@
+ 
+     @Test public void calibratedTurretsZeroAtMeasuredHomeVoltagesAndDriveForwardServos() {
+         Fixture pollen = new Fixture(Turret.POLLEN, Alliance.BLUE);
+-        pollen.voltage = 0.283;
++        pollen.voltage = Turret.POLLEN.homeVoltage;
+         pollen.turret.holdAngle(30);
+         pollen.update(null);
+         assertEquals(0.0, pollen.turret.getAngleDegrees(), 1e-9);
+@@ -844,7 +927,7 @@
+         assertEquals(pollen.power1, pollen.power2, 0);
+ 
+         Fixture nectar = new Fixture(Turret.NECTAR, Alliance.BLUE);
+-        nectar.voltage = 2.692;
++        nectar.voltage = Turret.NECTAR.homeVoltage;
+         nectar.turret.holdAngle(30);
+         nectar.update(null);
+         assertEquals(0.0, nectar.turret.getAngleDegrees(), 1e-9);
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/TeleOnePlayer.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/TeleOnePlayer.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/TeleOnePlayer.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/TeleOnePlayer.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/TeleOnePlayer.java	(date 1798849421648)
+@@ -11,6 +11,7 @@
+ import org.firstinspires.ftc.teamcode.Subsystems.FlywheelPollen;
+ import org.firstinspires.ftc.teamcode.Subsystems.Intake;
+ import org.firstinspires.ftc.teamcode.Subsystems.Limelight;
++import org.firstinspires.ftc.teamcode.Subsystems.PushbackRamp;
+ import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
+ import org.firstinspires.ftc.teamcode.Subsystems.TurretPair;
+ import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
+@@ -31,6 +32,7 @@
+     private LedLights leds;
+     private MatchBuzzers matchBuzzers;
+     private Limelight limelight;
++    private PushbackRamp pushbackRamp;
+     private Transfer transfer;
+     private FlywheelPollen pollenWheel;
+     private FlywheelNectar nectarWheel;
+@@ -46,6 +48,7 @@
+         pollenWheel = new FlywheelPollen(hardwareMap);
+         nectarWheel = new FlywheelNectar(hardwareMap);
+         transfer = new Transfer(hardwareMap);
++        pushbackRamp = new PushbackRamp(hardwareMap);
+         leds = new LedLights(hardwareMap);
+         matchBuzzers = new MatchBuzzers(gamepad1);
+         stopAll();
+@@ -113,6 +116,8 @@
+ 
+         updateCollection();
+         updateFlywheels();
++        if (controls.rampDown) pushbackRamp.down();
++        else pushbackRamp.up();
+         matchBuzzers.update();
+         addControlTelemetry();
+         telemetry.update();
+@@ -187,6 +192,7 @@
+         telemetry.addData("Square / X Intake", reverse ? "Reverse" : controls.intakeEnabled ? "On" : "Off");
+         telemetry.addData("D-pad Right Transfer", reverse ? "Reverse" : controls.transferEnabled ? "On" : "Off");
+         telemetry.addLine("Reverse both | Hold Triangle / Y or tap Circle / B for 100 ms");
++        telemetry.addData("Cross / A Pushback ramp", controls.rampDown ? "Down" : "Up");
+         telemetry.addData("D-pad Left Hold tag aim", limelight.getResult().status);
+         telemetry.addLine("L2 / LT precision | Options / Start reset drive heading");
+         telemetry.addData("Pose", follower.pose());
+@@ -211,6 +217,7 @@
+ 
+     private void stopAll() {
+         if (turrets != null) turrets.stop();
++        if (pushbackRamp != null) pushbackRamp.up();
+         if (transfer != null) {
+             transfer.off();
+             transfer.nectarClose();
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControls.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControls.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControls.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControls.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControls.java	(date 1798849421669)
+@@ -19,6 +19,7 @@
+     boolean bothGates;
+     boolean intakeEnabled;
+     boolean transferEnabled;
++    boolean rampDown;
+     double reversePower;
+     boolean flywheelsEnabled;
+     Wheels wheels = Wheels.BOTH;
+@@ -61,6 +62,7 @@
+                     : wheels == Wheels.NECTAR ? Wheels.POLLEN : Wheels.BOTH;
+         }
+         if (pad.dpad_down && !previous.dpad_down) flywheelsEnabled = !flywheelsEnabled;
++        if (pad.a && !previous.a) rampDown = !rampDown;
+         previous.copy(pad);
+     }
+ 
+Index: TeamCode/src/test/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControlsTest.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControlsTest.java b/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControlsTest.java
+--- a/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControlsTest.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/test/java/org/firstinspires/ftc/teamcode/TeleOp/OnePlayerControlsTest.java	(date 1798849421688)
+@@ -13,7 +13,7 @@
+ 
+     @Test public void buttonsHeldAtPlayDoNotActivateMechanisms() {
+         pad.left_bumper = pad.right_bumper = pad.dpad_down = true;
+-        pad.x = pad.b = pad.dpad_right = true;
++        pad.x = pad.a = pad.b = pad.dpad_right = true;
+         pad.right_trigger = 1;
+         OnePlayerControls held = new OnePlayerControls(pad);
+         held.update(pad, 0);
+@@ -22,9 +22,25 @@
+         assertFalse(held.flywheelsEnabled);
+         assertFalse(held.intakeEnabled);
+         assertFalse(held.transferEnabled);
++        assertFalse(held.rampDown);
+         assertEquals(0, held.reversePower, 0);
+     }
+ 
++    @Test public void rampStartsUpAndTogglesOncePerPress() {
++        assertFalse(controls.rampDown);
++        pad.a = true;
++        controls.update(pad, 0);
++        assertTrue(controls.rampDown);
++        controls.update(pad, 0.02);
++        assertTrue(controls.rampDown);
++        pad.a = false;
++        controls.update(pad, 0.04);
++        assertTrue(controls.rampDown);
++        pad.a = true;
++        controls.update(pad, 0.06);
++        assertFalse(controls.rampDown);
++    }
++
+     @Test public void gatesToggleIndependentlyAndTriggerRestoresPreviousSelection() {
+         pad.left_bumper = true;
+         controls.update(pad, 0);
+Index: docs/driver-controls/teleop-one-player.md
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/docs/driver-controls/teleop-one-player.md b/docs/driver-controls/teleop-one-player.md
+--- a/docs/driver-controls/teleop-one-player.md	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/docs/driver-controls/teleop-one-player.md	(date 1798849421706)
+@@ -8,7 +8,7 @@
+ 
+ For standalone practice, place the robot at the corresponding Backwards Park starting position and heading. During INIT, press **D-pad Left** for Red or **D-pad Right** for Blue. Without a selection or a saved pose, the robot assumes (0, 0, 0) and targets the hive on its estimated half of the field. A wrong starting pose will throw off turret aim.
+ 
+-**PLAY starts both turrets tracking.** Both gates start closed, and the intake, transfer and flywheels start off.
++**PLAY starts both turrets tracking.** Both gates start closed, and the intake, transfer and flywheels start off. The pushback ramp starts up and returns up on STOP.
+ 
+ ## Gamepad 1
+ 
+@@ -30,6 +30,7 @@
+ | D-pad Right | D-pad Right | Toggle transfer |
+ | Hold Triangle | Hold Y | Reverse intake and transfer |
+ | Circle | B | Reverse for 100 ms with half intake power and full transfer power |
++| Cross | A | Toggle the pushback ramp down or up |
+ 
+ Auto selects the cell on the robot's side of midfield. Heading reset only changes the driving reference. The turrets continue to use field odometry.
+ 
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicPollenTurretTuner.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicPollenTurretTuner.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicPollenTurretTuner.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicPollenTurretTuner.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicPollenTurretTuner.java	(date 1798860335230)
+@@ -21,6 +21,7 @@
+     public static volatile double kS = Turret.POLLEN.kS;
+     public static volatile double toleranceDeg = Turret.POLLEN.toleranceDegrees;
+     public static volatile double maxPower = Turret.POLLEN.maxPower;
++    public static volatile double maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
+     // Toggle in Dashboard to capture the current angle as 0 deg (also stops the turret).
+     public static volatile boolean zeroToggle = false;
+ 
+@@ -43,6 +44,7 @@
+         params.servo1Reversed = Turret.POLLEN.servo1Reversed;
+         params.servo2Reversed = Turret.POLLEN.servo2Reversed;
+         params.feedbackHysteresisDegrees = Turret.POLLEN.feedbackHysteresisDegrees;
++        params.maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
+ 
+         turret = new Turret(
+                 hardwareMap,
+@@ -76,12 +78,14 @@
+         double s = kS;
+         double tol = toleranceDeg;
+         double cap = maxPower;
++        double accel = maxPowerAccelPerSec;
+         boolean valid = Double.isFinite(target)
+                 && Double.isFinite(p) && p >= 0.0
+                 && Double.isFinite(d) && d >= 0.0
+                 && Double.isFinite(s) && s >= 0.0 && s <= 1.0
+                 && Double.isFinite(tol) && tol >= 0.0
+-                && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0;
++                && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0
++                && Double.isFinite(accel) && accel >= 0.0;
+ 
+         String status;
+         if (consumeZeroToggle()) {
+@@ -99,6 +103,7 @@
+             params.kS = s;
+             params.toleranceDegrees = tol;
+             params.maxPower = cap;
++            params.maxPowerAccelPerSec = accel;
+             turret.holdAngle(target);
+             turret.update(null);
+             status = !Double.isFinite(turret.getAngleDegrees()) ? "Invalid encoder"
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/PollenTurretPIDTuner.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/PollenTurretPIDTuner.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/PollenTurretPIDTuner.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/PollenTurretPIDTuner.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/PollenTurretPIDTuner.java	(date 1798860335236)
+@@ -66,6 +66,7 @@
+         params.encoderMaxVoltage = Turret.POLLEN.encoderMaxVoltage;
+         params.encoderMaxRateDegPerSec = Turret.POLLEN.encoderMaxRateDegPerSec;
+         params.feedbackHysteresisDegrees = Turret.POLLEN.feedbackHysteresisDegrees;
++        params.maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
+         turret = new Turret(params, Alliance.UNKNOWN, () -> encoderVoltage,
+                 servo1::setPower, servo2::setPower, System::nanoTime);
+     }
+Index: TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicNectarTurretTuner.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicNectarTurretTuner.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicNectarTurretTuner.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicNectarTurretTuner.java	(revision 47d3174df5d0fe13edab9365ef909b322ed1a1bf)
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Utilities/BasicNectarTurretTuner.java	(date 1798860335223)
+@@ -21,6 +21,7 @@
+     public static volatile double kS = Turret.NECTAR.kS;
+     public static volatile double toleranceDeg = Turret.NECTAR.toleranceDegrees;
+     public static volatile double maxPower = Turret.NECTAR.maxPower;
++    public static volatile double maxPowerAccelPerSec = Turret.NECTAR.maxPowerAccelPerSec;
+     public static volatile double encoderMaxVoltage = Turret.NECTAR.encoderMaxVoltage;
+     public static volatile boolean encoderReversed = Turret.NECTAR.encoderReversed;
+     public static volatile boolean servo1Reversed = Turret.NECTAR.servo1Reversed;
+@@ -52,6 +53,7 @@
+         params.servo1Reversed = Turret.NECTAR.servo1Reversed;
+         params.servo2Reversed = Turret.NECTAR.servo2Reversed;
+         params.feedbackHysteresisDegrees = Turret.NECTAR.feedbackHysteresisDegrees;
++        params.maxPowerAccelPerSec = Turret.NECTAR.maxPowerAccelPerSec;
+ 
+         turret = new Turret(
+                 hardwareMap,
+@@ -96,6 +98,7 @@
+         double s = kS;
+         double tol = toleranceDeg;
+         double cap = maxPower;
++        double accel = maxPowerAccelPerSec;
+         double encMaxV = encoderMaxVoltage;
+         boolean encRev = encoderReversed;
+         boolean s1Rev = servo1Reversed;
+@@ -107,6 +110,7 @@
+                 && Double.isFinite(s) && s >= 0.0 && s <= 1.0
+                 && Double.isFinite(tol) && tol >= 0.0
+                 && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0
++                && Double.isFinite(accel) && accel >= 0.0
+                 && Double.isFinite(encMaxV) && encMaxV > 0.0;
+ 
+         String status;
+@@ -131,6 +135,7 @@
+             params.kS = s;
+             params.toleranceDegrees = tol;
+             params.maxPower = cap;
++            params.maxPowerAccelPerSec = accel;
+             params.encoderMaxVoltage = encMaxV;
+             params.encoderReversed = encRev;
+             params.servo1Reversed = s1Rev;

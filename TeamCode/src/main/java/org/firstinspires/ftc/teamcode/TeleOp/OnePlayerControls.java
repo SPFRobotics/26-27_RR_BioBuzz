@@ -19,6 +19,7 @@ final class OnePlayerControls {
     boolean bothGates;
     boolean intakeEnabled;
     boolean transferEnabled;
+    boolean rampDown;
     double reversePower;
     boolean flywheelsEnabled;
     Wheels wheels = Wheels.BOTH;
@@ -61,6 +62,7 @@ final class OnePlayerControls {
                     : wheels == Wheels.NECTAR ? Wheels.POLLEN : Wheels.BOTH;
         }
         if (pad.dpad_down && !previous.dpad_down) flywheelsEnabled = !flywheelsEnabled;
+        if (pad.a && !previous.a) rampDown = !rampDown;
         previous.copy(pad);
     }
 

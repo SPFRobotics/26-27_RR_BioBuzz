@@ -18,9 +18,9 @@ public class FlywheelNectar {
 
         public static double kP = 0.0097;
         public static double kI = 0.0;
-        public static double kD = 0.000001;
-        public static double kV = 0.000353;
-        public static double kS = 0.04;
+        public static double kD = 0;
+        public static double kV = 0.000462;
+        public static double kS = 0.115;
         public static double rpmTolerance = 100;
 
     }
@@ -33,7 +33,7 @@ public class FlywheelNectar {
     public static double kS = FlywheelVarsNectar.kS;
     public static double rpmTolerance = FlywheelVarsNectar.rpmTolerance;
     private static final double ticks = 28.0;
-    private static final double gearRatio = 25.0 / 28.0;
+    private static final double gearRatio = 16.0 / 15;
     private static final double flywheelTicks =
             ticks * gearRatio;
 

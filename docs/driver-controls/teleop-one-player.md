@@ -8,7 +8,7 @@ After **Backwards ParkB** or **Backwards ParkR**, check the displayed alliance a
 
 For standalone practice, place the robot at the corresponding Backwards Park starting position and heading. During INIT, press **D-pad Left** for Red or **D-pad Right** for Blue. Without a selection or a saved pose, the robot assumes (0, 0, 0) and targets the hive on its estimated half of the field. A wrong starting pose will throw off turret aim.
 
-**PLAY starts both turrets tracking.** Both gates start closed, and the intake, transfer and flywheels start off.
+**PLAY starts both turrets tracking.** Both gates start closed, and the intake, transfer and flywheels start off. The pushback ramp starts up and returns up on STOP.
 
 ## Gamepad 1
 
@@ -30,6 +30,7 @@ For standalone practice, place the robot at the corresponding Backwards Park sta
 | D-pad Right | D-pad Right | Toggle transfer |
 | Hold Triangle | Hold Y | Reverse intake and transfer |
 | Circle | B | Reverse for 100 ms with half intake power and full transfer power |
+| Cross | A | Toggle the pushback ramp down or up |
 
 Auto selects the cell on the robot's side of midfield. Heading reset only changes the driving reference. The turrets continue to use field odometry.
 

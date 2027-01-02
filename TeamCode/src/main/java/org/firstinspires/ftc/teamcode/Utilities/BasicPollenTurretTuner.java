@@ -21,6 +21,7 @@ public class BasicPollenTurretTuner extends OpMode {
     public static volatile double kS = Turret.POLLEN.kS;
     public static volatile double toleranceDeg = Turret.POLLEN.toleranceDegrees;
     public static volatile double maxPower = Turret.POLLEN.maxPower;
+    public static volatile double maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
     // Toggle in Dashboard to capture the current angle as 0 deg (also stops the turret).
     public static volatile boolean zeroToggle = false;
 
@@ -43,6 +44,7 @@ public class BasicPollenTurretTuner extends OpMode {
         params.servo1Reversed = Turret.POLLEN.servo1Reversed;
         params.servo2Reversed = Turret.POLLEN.servo2Reversed;
         params.feedbackHysteresisDegrees = Turret.POLLEN.feedbackHysteresisDegrees;
+        params.maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
 
         turret = new Turret(
                 hardwareMap,
@@ -76,12 +78,14 @@ public class BasicPollenTurretTuner extends OpMode {
         double s = kS;
         double tol = toleranceDeg;
         double cap = maxPower;
+        double accel = maxPowerAccelPerSec;
         boolean valid = Double.isFinite(target)
                 && Double.isFinite(p) && p >= 0.0
                 && Double.isFinite(d) && d >= 0.0
                 && Double.isFinite(s) && s >= 0.0 && s <= 1.0
                 && Double.isFinite(tol) && tol >= 0.0
-                && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0;
+                && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0
+                && Double.isFinite(accel) && accel >= 0.0;
 
         String status;
         if (consumeZeroToggle()) {
@@ -99,6 +103,7 @@ public class BasicPollenTurretTuner extends OpMode {
             params.kS = s;
             params.toleranceDegrees = tol;
             params.maxPower = cap;
+            params.maxPowerAccelPerSec = accel;
             turret.holdAngle(target);
             turret.update(null);
             status = !Double.isFinite(turret.getAngleDegrees()) ? "Invalid encoder"

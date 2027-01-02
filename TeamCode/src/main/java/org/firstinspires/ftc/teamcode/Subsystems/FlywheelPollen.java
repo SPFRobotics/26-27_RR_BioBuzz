@@ -19,8 +19,8 @@ public class FlywheelPollen {
         public static double kP = 0.0043;
         public static double kI = 0.0;
         public static double kD = 0.000001;
-        public static double kV = 0.00042493;
-        public static double kS = 0.079;
+        public static double kV = 0.000446;
+        public static double kS = 0.145;
         public static double rpmTolerance = 100.0;
 
     }
@@ -33,7 +33,7 @@ public class FlywheelPollen {
     public static double kS = FlywheelVars.kS;
     public static double rpmTolerance = FlywheelVars.rpmTolerance;
     private static final double ticks = 28.0;
-    private static final double gearRatio = 28.0 / 28.0;
+    private static final double gearRatio = 17.0 / 16.0;
     private static final double flywheelTicks =
             ticks * gearRatio;
 

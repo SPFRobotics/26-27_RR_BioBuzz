@@ -66,6 +66,7 @@ PollenTurretPIDTuner extends OpMode {
         params.encoderMaxVoltage = Turret.POLLEN.encoderMaxVoltage;
         params.encoderMaxRateDegPerSec = Turret.POLLEN.encoderMaxRateDegPerSec;
         params.feedbackHysteresisDegrees = Turret.POLLEN.feedbackHysteresisDegrees;
+        params.maxPowerAccelPerSec = Turret.POLLEN.maxPowerAccelPerSec;
         turret = new Turret(params, Alliance.UNKNOWN, () -> encoderVoltage,
                 servo1::setPower, servo2::setPower, System::nanoTime);
     }

@@ -38,6 +38,8 @@ public final class Turret {
         public double kS = 0.04;
         public double kV = 0.0;
         public double maxPower = 1.0;
+        // Limits how fast servo power ramps up (power/sec) to prevent dual-MK2 startup inrush/backlash jitter; 0 disables.
+        public double maxPowerAccelPerSec = 0.0;
         public double toleranceDegrees = 2.0;
         // Once correction starts, finish closer to target before releasing feedback.
         public double feedbackHysteresisDegrees = 0.0;
@@ -54,25 +56,30 @@ public final class Turret {
 
     static {
         NECTAR.kP = 0.0043;
-        NECTAR.kD = 0.0;
-        NECTAR.kS = 0.085;
+        NECTAR.kD = 0;
+        NECTAR.kS = 0.097;
         NECTAR.maxPower = 1.0;
-        NECTAR.homeVoltage = 2.4130000000000003;
+        NECTAR.maxPowerAccelPerSec = 6.0;
+        NECTAR.homeVoltage = 2.667;
         NECTAR.encoderMaxVoltage = 3.189;
         NECTAR.encoderReversed = false;
         NECTAR.servo1Reversed = false;
         NECTAR.servo2Reversed = false;
+        NECTAR.encoderMaxRateDegPerSec = 900.0;
+        NECTAR.feedbackHysteresisDegrees = 0.5;
 
-        POLLEN.kP = 0.0038;
-        POLLEN.kD = 0.000325;
-        POLLEN.kS = 0.085;
-        POLLEN.homeVoltage = 0.28300000000000003;
+        POLLEN.kP = 0.0048;
+        POLLEN.kD = 0;
+        POLLEN.kS = 0.090;
+        POLLEN.maxPower = 1.0;
+        POLLEN.maxPowerAccelPerSec = 6.0;
+        POLLEN.homeVoltage = 0.735;
         POLLEN.encoderMaxVoltage = 3.183;
         POLLEN.encoderReversed = false;
         POLLEN.servo1Reversed = false;
         POLLEN.servo2Reversed = false;
-        POLLEN.encoderMaxRateDegPerSec = 1000.0;
-        POLLEN.feedbackHysteresisDegrees = 0.8;
+        POLLEN.encoderMaxRateDegPerSec = 900.0;
+        POLLEN.feedbackHysteresisDegrees = 0.5;
     }
 
     public static final String NECTAR_ENCODER_PORT = "NectarServoE";
@@ -87,7 +94,9 @@ public final class Turret {
 
     private static final double FIELD_CENTER = 72.0;
     private static final double HALF_TURN_HYSTERESIS_DEGREES = 5.0;
-    private static final double DERIVATIVE_FILTER_SECONDS = 0.015;
+    private static final double DERIVATIVE_FILTER_SECONDS = 0.030;
+    private static final double DEFAULT_ACCEL_STEP_SECONDS = 0.02;
+    private static final double MAX_ACCEL_STEP_SECONDS = 0.05;
     private static final double ENCODER_JUMP_MARGIN_DEGREES = 2.0;
     private static final double ENCODER_TIMEOUT_SECONDS = 0.04;
     public static final double ENCODER_MAX_VOLTAGE = 3.3;
@@ -269,11 +278,41 @@ public final class Turret {
         feedbackActive = distance > (feedbackActive ? finishTolerance : tolerance);
         double command = params.kV * targetRate;
         if (feedbackActive) {
-            command += params.kP * controlError + params.kD * filteredErrorRate
+            double feedback = params.kP * controlError + params.kD * filteredErrorRate
                     + params.kS * Math.signum(controlError);
+            // Derivative spikes from analog noise or backlash must not reverse CRServos
+            // away from a target they have not reached yet (0 power already brakes MK2s).
+            if ((params.kP > 0.0 || params.kS > 0.0) && feedback * controlError < 0.0) {
+                feedback = 0.0;
+            }
+            command += feedback;
         }
-        applyPower(command);
+        applyPower(limitPowerAcceleration(command, seconds));
         hasPrevious = true;
+    }
+
+    private double limitPowerAcceleration(double requested, double seconds) {
+        if (!Double.isFinite(requested) || requested == 0.0) {
+            return 0.0;
+        }
+        double accel = params.maxPowerAccelPerSec;
+        if (!Double.isFinite(accel) || accel <= 0.0) {
+            return requested;
+        }
+        double stepSeconds = seconds > 0.0
+                ? Math.min(MAX_ACCEL_STEP_SECONDS, seconds) : DEFAULT_ACCEL_STEP_SECONDS;
+        double staticFloor = Double.isFinite(params.kS) && params.kS > 0.0 ? params.kS : 0.0;
+        double absRequested = Math.abs(requested);
+        if (power * requested > 0.0) {
+            double absPower = Math.abs(power);
+            if (absRequested <= absPower) {
+                return requested;
+            }
+            double maxMag = Math.max(absPower, staticFloor) + accel * stepSeconds;
+            return absRequested > maxMag ? Math.copySign(maxMag, requested) : requested;
+        }
+        double maxMag = staticFloor + accel * stepSeconds;
+        return absRequested > maxMag ? Math.copySign(maxMag, requested) : requested;
     }
 
     private void aimAtHive(Pose robot) {

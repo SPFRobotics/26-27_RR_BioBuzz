@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
-import static org.firstinspires.ftc.teamcode.Utilities.FlowerTest.offset;
 
 import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -8,33 +7,28 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 @Config
 public class PushbackRamp {
-    public static double downPosition = 0.61;
+    public static double downPosition = 0.13;
 
-    public static double upPosition = 0.177;
+    public static double upPosition = 0.61;
 
    // public static double floatPos = 0.4;
 
-    Servo left;
-    Servo right;
+    Servo servo;
 
-    public PushbackRamp(HardwareMap hardwaremap, String servo1, String servo2) {
+    public PushbackRamp(HardwareMap hardwaremap, String servoz) {
 
-        left = hardwaremap.get(Servo.class, servo1);
-        right = hardwaremap.get(Servo.class, servo2);
+        servo = hardwaremap.get(Servo.class, servoz);
 
-        right.setDirection(Servo.Direction.REVERSE);
-        left.setDirection(Servo.Direction.REVERSE);
-        left.setDirection(Servo.Direction.FORWARD);
+        servo.setDirection(Servo.Direction.REVERSE);
 
     }
 
     public PushbackRamp(HardwareMap hardwareMap){
-        this(hardwareMap, "pushbackLeft", "pushbackRight");
+        this(hardwareMap, "pushback");
     }
 
     public void setPos(double pos) {
-        left.setPosition(pos);
-        right.setPosition(pos-offset);
+        servo.setPosition(pos);
     }
 
 
@@ -47,14 +41,7 @@ public class PushbackRamp {
         setPos(upPosition);
 
     }
-/*
-    public void floater(){
-        left.setPosition(floatPos);
-        right.setPosition(floatPos);
-    }
 
-
- */
 
 
 

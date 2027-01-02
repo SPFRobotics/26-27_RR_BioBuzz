@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.FlywheelNectar;
 import org.firstinspires.ftc.teamcode.Subsystems.FlywheelPollen;
 import org.firstinspires.ftc.teamcode.Subsystems.Intake;
 import org.firstinspires.ftc.teamcode.Subsystems.Limelight;
+import org.firstinspires.ftc.teamcode.Subsystems.PushbackRamp;
 import org.firstinspires.ftc.teamcode.Subsystems.Transfer;
 import org.firstinspires.ftc.teamcode.Subsystems.TurretPair;
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache;
@@ -31,6 +32,7 @@ public class TeleOnePlayer extends OpMode {
     private LedLights leds;
     private MatchBuzzers matchBuzzers;
     private Limelight limelight;
+    private PushbackRamp pushbackRamp;
     private Transfer transfer;
     private FlywheelPollen pollenWheel;
     private FlywheelNectar nectarWheel;
@@ -46,6 +48,7 @@ public class TeleOnePlayer extends OpMode {
         pollenWheel = new FlywheelPollen(hardwareMap);
         nectarWheel = new FlywheelNectar(hardwareMap);
         transfer = new Transfer(hardwareMap);
+        pushbackRamp = new PushbackRamp(hardwareMap);
         leds = new LedLights(hardwareMap);
         matchBuzzers = new MatchBuzzers(gamepad1);
         stopAll();
@@ -113,6 +116,8 @@ public class TeleOnePlayer extends OpMode {
 
         updateCollection();
         updateFlywheels();
+        if (controls.rampDown) pushbackRamp.down();
+        else pushbackRamp.up();
         matchBuzzers.update();
         addControlTelemetry();
         telemetry.update();
@@ -187,6 +192,7 @@ public class TeleOnePlayer extends OpMode {
         telemetry.addData("Square / X Intake", reverse ? "Reverse" : controls.intakeEnabled ? "On" : "Off");
         telemetry.addData("D-pad Right Transfer", reverse ? "Reverse" : controls.transferEnabled ? "On" : "Off");
         telemetry.addLine("Reverse both | Hold Triangle / Y or tap Circle / B for 100 ms");
+        telemetry.addData("Cross / A Pushback ramp", controls.rampDown ? "Down" : "Up");
         telemetry.addData("D-pad Left Hold tag aim", limelight.getResult().status);
         telemetry.addLine("L2 / LT precision | Options / Start reset drive heading");
         telemetry.addData("Pose", follower.pose());
@@ -211,6 +217,7 @@ public class TeleOnePlayer extends OpMode {
 
     private void stopAll() {
         if (turrets != null) turrets.stop();
+        if (pushbackRamp != null) pushbackRamp.up();
         if (transfer != null) {
             transfer.off();
             transfer.nectarClose();

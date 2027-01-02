@@ -21,6 +21,7 @@ public class BasicNectarTurretTuner extends OpMode {
     public static volatile double kS = Turret.NECTAR.kS;
     public static volatile double toleranceDeg = Turret.NECTAR.toleranceDegrees;
     public static volatile double maxPower = Turret.NECTAR.maxPower;
+    public static volatile double maxPowerAccelPerSec = Turret.NECTAR.maxPowerAccelPerSec;
     public static volatile double encoderMaxVoltage = Turret.NECTAR.encoderMaxVoltage;
     public static volatile boolean encoderReversed = Turret.NECTAR.encoderReversed;
     public static volatile boolean servo1Reversed = Turret.NECTAR.servo1Reversed;
@@ -52,6 +53,7 @@ public class BasicNectarTurretTuner extends OpMode {
         params.servo1Reversed = Turret.NECTAR.servo1Reversed;
         params.servo2Reversed = Turret.NECTAR.servo2Reversed;
         params.feedbackHysteresisDegrees = Turret.NECTAR.feedbackHysteresisDegrees;
+        params.maxPowerAccelPerSec = Turret.NECTAR.maxPowerAccelPerSec;
 
         turret = new Turret(
                 hardwareMap,
@@ -96,6 +98,7 @@ public class BasicNectarTurretTuner extends OpMode {
         double s = kS;
         double tol = toleranceDeg;
         double cap = maxPower;
+        double accel = maxPowerAccelPerSec;
         double encMaxV = encoderMaxVoltage;
         boolean encRev = encoderReversed;
         boolean s1Rev = servo1Reversed;
@@ -107,6 +110,7 @@ public class BasicNectarTurretTuner extends OpMode {
                 && Double.isFinite(s) && s >= 0.0 && s <= 1.0
                 && Double.isFinite(tol) && tol >= 0.0
                 && Double.isFinite(cap) && cap > 0.0 && cap <= 1.0
+                && Double.isFinite(accel) && accel >= 0.0
                 && Double.isFinite(encMaxV) && encMaxV > 0.0;
 
         String status;
@@ -131,6 +135,7 @@ public class BasicNectarTurretTuner extends OpMode {
             params.kS = s;
             params.toleranceDegrees = tol;
             params.maxPower = cap;
+            params.maxPowerAccelPerSec = accel;
             params.encoderMaxVoltage = encMaxV;
             params.encoderReversed = encRev;
             params.servo1Reversed = s1Rev;
