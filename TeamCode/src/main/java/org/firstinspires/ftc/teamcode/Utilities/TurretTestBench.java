@@ -1250,8 +1250,8 @@ public class TurretTestBench extends OpMode {
     static final class VirtualRobot {
         static final double ROBOT_X = 100.0;
         static final double ROBOT_Y = 110.0;
-        private static final double BLUE_FAR_CELL_X = 72.0 + 12.75;
-        private static final double BLUE_FAR_CELL_Y = 72.0 + 16.45;
+        private static final double BLUE_FAR_CELL_X = Turret.BLUE_TOP.x;
+        private static final double BLUE_FAR_CELL_Y = Turret.BLUE_TOP.y;
         static final double BASE_HEADING_RAD =
                 Math.atan2(BLUE_FAR_CELL_Y - ROBOT_Y, BLUE_FAR_CELL_X - ROBOT_X);
 

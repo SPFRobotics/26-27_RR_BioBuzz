@@ -21,7 +21,7 @@ public class Transfer {
 
         public static double nectarOpen=0.65;
 
-        public static double nectarClose=0.792;
+        public static double nectarClose=0.7;
 
 
 

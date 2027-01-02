@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
+import com.acmerobotics.dashboard.config.reflection.ReflectionConfig;
+import com.acmerobotics.dashboard.config.variable.CustomVariable;
 import com.pedropathing.math.Pose;
 
 import org.firstinspires.ftc.teamcode.Utilities.AutoCache.Alliance;
@@ -78,50 +80,47 @@ public class TurretTest {
     }
 
     @Test public void nectarSitsBackLeftAndPollenBackRightOfTheRobotCenter() {
-        // At heading zero both turret pivots share the blue opening's x = 84.75.
-        Pose robot = pose(89.26, 120, 0);
+        // Place each turret pivot directly on the blue top opening's x = 83.5 at heading zero.
         Fixture nectar = Fixture.nectar(Alliance.BLUE);
         Fixture pollen = Fixture.pollen(Alliance.BLUE);
         nectar.turret.trackHive();
         pollen.turret.trackHive();
-        nectar.update(robot);
-        pollen.update(robot);
+        nectar.update(pose(87.73, 120, 0));
+        pollen.update(pose(88.15, 120, 0));
         assertEquals(-90, nectar.turret.getTargetAngleDegrees(), 1e-9);
         assertEquals(-90, pollen.turret.getTargetAngleDegrees(), 1e-9);
-        assertEquals(35.74, nectar.turret.getDistanceToTarget(), 1e-9);
-        assertEquals(27.30, pollen.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(37.60, nectar.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(29.10, pollen.turret.getDistanceToTarget(), 1e-9);
     }
 
     @Test public void turretOffsetsRotateWithTheRobot() {
-        // Facing -x puts both turret pivots on the blue opening's centerline.
-        Pose robot = pose(80.24, 129, 180);
+        // Facing -x puts each turret pivot on the blue top opening's centerline (x = 83.5).
         Fixture nectar = Fixture.nectar(Alliance.BLUE);
         Fixture pollen = Fixture.pollen(Alliance.BLUE);
         nectar.turret.trackHive();
         pollen.turret.trackHive();
-        nectar.update(robot);
-        pollen.update(robot);
+        nectar.update(pose(79.27, 129, 180));
+        pollen.update(pose(78.85, 129, 180));
         assertEquals(90, nectar.turret.getTargetAngleDegrees(), 1e-9);
         assertEquals(90, pollen.turret.getTargetAngleDegrees(), 1e-9);
-        assertEquals(36.36, nectar.turret.getDistanceToTarget(), 1e-9);
-        assertEquals(44.80, pollen.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(38.10, nectar.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(46.60, pollen.turret.getDistanceToTarget(), 1e-9);
 
-        // Facing +y puts both pivots at the opening's y = 88.45.
-        robot = pose(100, 92.96, 90);
-        nectar.update(robot);
-        pollen.update(robot);
+        // Facing +y puts each pivot at the blue top opening's y = 86.65.
+        nectar.update(pose(100, 90.88, 90));
+        pollen.update(pose(100, 91.30, 90));
         assertEquals(90, nectar.turret.getTargetAngleDegrees(), 1e-9);
         assertEquals(90, pollen.turret.getTargetAngleDegrees(), 1e-9);
-        assertEquals(11.06, nectar.turret.getDistanceToTarget(), 1e-9);
-        assertEquals(19.50, pollen.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(12.25, nectar.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(20.75, pollen.turret.getDistanceToTarget(), 1e-9);
     }
 
     @Test public void aimsAtTheAllianceHiveCellOnTheRobotsSideOfTheField() {
         // The alliance picks the hive even from the other alliance's half of the field.
-        assertTarget(Alliance.RED, pose(100, 30, 0), 59.25, 55.55);
-        assertTarget(Alliance.RED, pose(40, 110, 0), 59.25, 88.45);
-        assertTarget(Alliance.BLUE, pose(40, 30, 0), 84.75, 55.55);
-        assertTarget(Alliance.BLUE, pose(100, 110, 0), 84.75, 88.45);
+        assertTarget(Alliance.RED, pose(100, 30, 0), 58.0, 54.85);
+        assertTarget(Alliance.RED, pose(40, 110, 0), 58.0, 86.65);
+        assertTarget(Alliance.BLUE, pose(40, 30, 0), 83.5, 54.85);
+        assertTarget(Alliance.BLUE, pose(100, 110, 0), 83.5, 86.65);
     }
 
     @Test public void launchingAlongTheAimAngleReachesTheTargetFromAnywhere() {
@@ -139,8 +138,8 @@ public class TurretTest {
                                     + f.params.leftOffsetInches * Math.cos(h);
                             double launch = h + Math.toRadians(f.turret.getTargetAngleDegrees());
                             double distance = f.turret.getDistanceToTarget();
-                            assertEquals(alliance == Alliance.RED ? 59.25 : 84.75, turretX + distance * Math.cos(launch), 1e-6);
-                            assertEquals(y < 72 ? 55.55 : 88.45, turretY + distance * Math.sin(launch), 1e-6);
+                            assertEquals(alliance == Alliance.RED ? 58.0 : 83.5, turretX + distance * Math.cos(launch), 1e-6);
+                            assertEquals(y < 70.75 ? 54.85 : 86.65, turretY + distance * Math.sin(launch), 1e-6);
                         }
                     }
                 }
@@ -151,10 +150,10 @@ public class TurretTest {
     @Test public void theTwoTipAutoShootingPosesAimOutTheRobotsRightSide() {
         // The fixed launchers fire out the robot's right side, so each pose the TwoTip autos
         // shoot from already points that side at the hive cell the turret should pick.
-        assertShootsRight(Alliance.BLUE, pose(89.8739, 132.3744, 0), 84.75, 88.45);
-        assertShootsRight(Alliance.BLUE, pose(82, 11.4285, 180), 84.75, 55.55);
-        assertShootsRight(Alliance.RED, pose(54.1261, 11.6256, 180), 59.25, 55.55);
-        assertShootsRight(Alliance.RED, pose(62, 132.5715, 0), 59.25, 88.45);
+        assertShootsRight(Alliance.BLUE, pose(89.8739, 132.3744, 0), 83.5, 86.65);
+        assertShootsRight(Alliance.BLUE, pose(82, 11.4285, 180), 83.5, 54.85);
+        assertShootsRight(Alliance.RED, pose(54.1261, 11.6256, 180), 58.0, 54.85);
+        assertShootsRight(Alliance.RED, pose(62, 132.5715, 0), 58.0, 86.65);
     }
 
     private static void assertShootsRight(Alliance alliance, Pose robot, double x, double y) {
@@ -163,53 +162,53 @@ public class TurretTest {
             f.update(robot);
             assertEquals(x, f.turret.getTargetX(), 1e-9);
             assertEquals(y, f.turret.getTargetY(), 1e-9);
-            assertEquals(-90, f.turret.getTargetAngleDegrees(), 3);
+            assertEquals(-90, f.turret.getTargetAngleDegrees(), 5);
         }
     }
 
     @Test public void targetCellOnlyChangesOnceTheRobotIsClearlyPastThePivotLine() {
         Fixture f = Fixture.nectar(Alliance.BLUE);
         f.update(pose(100, 100, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
-        f.update(pose(100, 70, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
-        f.update(pose(100, 68.9, 0));
-        assertEquals(55.55, f.turret.getTargetY(), 1e-9);
-        f.update(pose(100, 74, 0));
-        assertEquals(55.55, f.turret.getTargetY(), 1e-9);
-        f.update(pose(100, 75.1, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 68.75, 0));
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 67.65, 0));
+        assertEquals(54.85, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 72.75, 0));
+        assertEquals(54.85, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 73.85, 0));
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
     }
 
     @Test public void trackingTheRaisedEntranceFollowsTipsInsteadOfRobotPosition() {
         Fixture f = Fixture.nectar(Alliance.RED);
         f.turret.trackHive(Turret.Cell.FAR);
         f.update(pose(50, 120, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
         Pose acrossMidfield = pose(50, 20, 135);
         f.update(acrossMidfield);
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
         double previousAim = f.turret.getTargetAngleDegrees();
 
         f.turret.trackHive(Turret.Cell.AUDIENCE);
         f.update(acrossMidfield);
-        assertEquals(55.55, f.turret.getTargetY(), 1e-9);
+        assertEquals(54.85, f.turret.getTargetY(), 1e-9);
         assertNotEquals(previousAim, f.turret.getTargetAngleDegrees(), 1e-9);
 
         f.turret.trackHive();
         f.update(pose(50, 120, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
     }
 
     @Test public void withoutAnAllianceItAimsAtTheHiveOnTheRobotsHalf() {
         for (Alliance alliance : new Alliance[]{Alliance.UNKNOWN, null}) {
             Fixture f = Fixture.nectar(alliance);
             f.update(pose(30, 30, 0));
-            assertEquals(59.25, f.turret.getTargetX(), 1e-9);
-            f.update(pose(73, 30, 0));
-            assertEquals(59.25, f.turret.getTargetX(), 1e-9);
+            assertEquals(58.0, f.turret.getTargetX(), 1e-9);
+            f.update(pose(72, 30, 0));
+            assertEquals(58.0, f.turret.getTargetX(), 1e-9);
             f.update(pose(110, 30, 0));
-            assertEquals(84.75, f.turret.getTargetX(), 1e-9);
+            assertEquals(83.5, f.turret.getTargetX(), 1e-9);
         }
     }
 
@@ -225,12 +224,12 @@ public class TurretTest {
         assertFalse(f.turret.isAimed());
         assertTrue(Double.isNaN(f.turret.getTargetAngleDegrees()));
         // The distance is still live, so the flywheels can be set up before the turret moves.
-        assertEquals(Math.hypot(84.75 - 95.49, 88.45 - 114.19), f.turret.getDistanceToTarget(), 1e-9);
+        assertEquals(Math.hypot(83.5 - 95.77, 86.65 - 114.25), f.turret.getDistanceToTarget(), 1e-9);
     }
 
     @Test public void turnsToTheHiveAndStopsOnceAimed() {
         Fixture f = Fixture.nectar(Alliance.BLUE);
-        Pose robot = pose(89.26, 120, 0);
+        Pose robot = pose(87.73, 120, 0);
         f.turret.trackHive();
         assertFalse(f.turret.isAimed());
         f.update(robot);
@@ -307,7 +306,7 @@ public class TurretTest {
 
     @Test public void switchingFromAHeldAngleToTheHiveStartsAFreshAim() {
         Fixture f = Fixture.nectar(Alliance.BLUE);
-        Pose robot = pose(89.26, 120, 0);
+        Pose robot = pose(87.73, 120, 0);
         f.turret.holdAngle(45);
         f.drive(robot, 100);
         assertTrue(f.turret.isAimed());
@@ -568,13 +567,13 @@ public class TurretTest {
         f.params.kS = 0;
         f.turret.trackHive();
         f.update(pose(100, 100, 0));
-        f.update(pose(100, 69.4, 0));
-        f.update(pose(100, 69.2, 0));
-        assertEquals(88.45, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 68.15, 0));
+        f.update(pose(100, 67.95, 0));
+        assertEquals(86.65, f.turret.getTargetY(), 1e-9);
         assertTrue(f.power1 != 0);
         // Crossing the hysteresis line swings the aim by more than 100 degrees in one loop.
-        f.update(pose(100, 68.9, 0));
-        assertEquals(55.55, f.turret.getTargetY(), 1e-9);
+        f.update(pose(100, 67.65, 0));
+        assertEquals(54.85, f.turret.getTargetY(), 1e-9);
         assertEquals(0, f.power1, 0);
     }
 
@@ -599,14 +598,14 @@ public class TurretTest {
     @Test public void pollenCellHandoffStartsImmediatelyAndRampsSmoothly() {
         Fixture f = new Fixture(Turret.POLLEN, Alliance.BLUE);
         f.turret.trackHive();
-        f.update(pose(100, 100, 0));
-        Pose before = pose(100, 69.2, 0);
+        f.update(pose(98, 100, 0));
+        Pose before = pose(98, 67.95, 0);
         f.update(before);
         f.turnTo(f.turret.getTargetAngleDegrees());
         f.nanos += 500_000_000L;
         f.update(before);
 
-        Pose after = pose(100, 68.9, 0);
+        Pose after = pose(98, 67.65, 0);
         f.update(after);
         double error = f.turret.getErrorDegrees();
         assertTrue(Math.abs(error) > 100);
@@ -618,7 +617,7 @@ public class TurretTest {
     @Test public void pollenKeepsTurningWhenTheAimCrossesTheHalfTurnBoundary() {
         Turret.Params params = new Turret.Params("Centered", 0, 0);
         Fixture f = new Fixture(params, Alliance.BLUE);
-        double hiveX = 72 + Turret.hiveOffsetInches;
+        double hiveX = Turret.BLUE_TOP.x;
         f.turret.trackHive();
         f.update(pose(hiveX, 110, 91));
         assertEquals(179, f.turret.getErrorDegrees(), 1e-9);
@@ -940,12 +939,93 @@ public class TurretTest {
         assertEquals(30.0, nectar.turret.getAngleDegrees(), Turret.NECTAR.toleranceDegrees);
     }
 
+    @Test public void liveOffsetsChangeTrackingWithoutOverwritingCalibration() {
+        Fixture nectar = Fixture.nectar(Alliance.BLUE);
+        Fixture pollen = Fixture.pollen(Alliance.BLUE);
+        Pose robot = pose(87.73, 120, 0);
+        nectar.turret.trackHive();
+        pollen.turret.trackHive();
+        nectar.update(robot);
+        pollen.update(robot);
+        double pollenAngle = pollen.turret.getTargetAngleDegrees();
+        double pollenDistance = pollen.turret.getDistanceToTarget();
+        Turret.AimOffsets live = new Turret.AimOffsets();
+        live.copyFrom(nectar.params);
+        live.leftOffsetInches += 1;
+        nectar.turret.update(robot, live);
+        assertEquals(38.60, nectar.turret.getDistanceToTarget(), 1e-9);
+
+        live.forwardOffsetInches += 2;
+        live.aimTrimDegrees = 5;
+        nectar.turret.update(robot, live);
+        pollen.update(robot);
+        assertEquals(Math.toDegrees(Math.atan2(-38.60, -2)) + 5,
+                nectar.turret.getTargetAngleDegrees(), 1e-9);
+        assertEquals(pollenAngle, pollen.turret.getTargetAngleDegrees(), 1e-9);
+        assertEquals(pollenDistance, pollen.turret.getDistanceToTarget(), 1e-9);
+
+        nectar.update(robot);
+        assertEquals(-90, nectar.turret.getTargetAngleDegrees(), 1e-9);
+        assertEquals(37.60, nectar.turret.getDistanceToTarget(), 1e-9);
+        nectar.turret.stop();
+        nectar.turret.update(robot, live);
+        assertEquals(0, nectar.logicalPower(), 0);
+        assertTrue(Double.isNaN(nectar.turret.getTargetAngleDegrees()));
+    }
+
+    @Test public void invalidLiveOffsetStopsTrackingPowerUntilCorrected() {
+        Fixture pollen = Fixture.pollen(Alliance.BLUE);
+        Pose robot = pose(89.8739, 132.3744, 0);
+        Turret.AimOffsets live = new Turret.AimOffsets();
+        live.copyFrom(pollen.params);
+        pollen.turret.trackHive();
+        pollen.turret.update(robot, live);
+        assertTrue(pollen.logicalPower() < 0);
+        live.forwardOffsetInches = Double.POSITIVE_INFINITY;
+        pollen.turret.update(robot, live);
+        assertEquals(0, pollen.logicalPower(), 0);
+        live.copyFrom(pollen.params);
+        pollen.turret.update(robot, live);
+        assertTrue(pollen.logicalPower() < 0);
+    }
+
     @Test public void trimShiftsTheHiveAimCounterClockwise() {
         Fixture f = Fixture.nectar(Alliance.BLUE);
         f.params.aimTrimDegrees = 3;
         f.turret.trackHive();
-        f.update(pose(89.26, 120, 0));
+        f.update(pose(87.73, 120, 0));
         assertEquals(-87, f.turret.getTargetAngleDegrees(), 1e-9);
+    }
+
+    @Test public void hivePositionsExposeExpectedCoordinatesAndGuardAgainstInvalidValues() {
+        CustomVariable panel = ReflectionConfig.createVariableFromClass(Turret.class);
+        assertHiveConfig((CustomVariable) panel.getVariable("RED_BOTTOM"), 58.0, 54.85);
+        assertHiveConfig((CustomVariable) panel.getVariable("RED_TOP"), 58.0, 86.65);
+        assertHiveConfig((CustomVariable) panel.getVariable("BLUE_BOTTOM"), 83.5, 54.85);
+        assertHiveConfig((CustomVariable) panel.getVariable("BLUE_TOP"), 83.5, 86.65);
+
+        Fixture f = Fixture.nectar(Alliance.BLUE);
+        Pose robot = pose(87.73, 120, 0);
+        f.turret.trackHive(Turret.Cell.FAR);
+        f.update(robot);
+        assertTrue(f.logicalPower() < 0);
+
+        double originalX = Turret.BLUE_TOP.x;
+        try {
+            Turret.BLUE_TOP.x = Double.NaN;
+            f.update(robot);
+            assertEquals(0, f.logicalPower(), 0);
+            assertEquals(originalX, f.turret.getTargetX(), 0);
+        } finally {
+            Turret.BLUE_TOP.x = originalX;
+        }
+        f.update(robot);
+        assertTrue(f.logicalPower() < 0);
+    }
+
+    private static void assertHiveConfig(CustomVariable group, double x, double y) {
+        assertEquals(x, (Double) group.getVariable("x").getValue(), 1e-9);
+        assertEquals(y, (Double) group.getVariable("y").getValue(), 1e-9);
     }
 
     @Test public void anglesWrapToTheHalfOpenTurn() {

@@ -10,6 +10,20 @@ For standalone practice, place the robot at the corresponding Backwards Park sta
 
 **PLAY starts both turrets tracking.** Both gates start closed, and the intake, transfer and flywheels start off. The pushback ramp starts up and returns up on STOP.
 
+## Live turret tuning
+
+1. Press **INIT** in **TeleOpOnePlayer** and verify the pose. If you just ran **Test Auto**, select **TeleOpOnePlayer** before initializing any other TeleOp. The first TeleOp you initialize consumes the saved pose.
+2. In FTC Dashboard, open **Config → TurretOffsetTuner** and turn on **enabled**. Press **PLAY** to track. Leave the flywheels off and gates closed while checking aim.
+3. Edit **NECTAR** or **POLLEN** and apply each change. The next aiming update uses the new values. Dashboard telemetry shows each turret's angle, target, error and distance.
+
+| Setting | Meaning |
+| --- | --- |
+| `forwardOffsetInches` | Pivot position from robot center. Positive is forward. |
+| `leftOffsetInches` | Pivot position from robot center. Positive is left. |
+| `aimTrimDegrees` | Angular correction. Positive turns counterclockwise viewed from above. |
+
+Use the measured pivot positions first. For a consistent angular miss, adjust trim in small steps. The controller may hold still for errors within its 2° tolerance. **R3** pauses or resumes tracking. Turn **enabled** off to compare with the normal settings. Record your values before the next **INIT**, which reloads the offsets from `Turret.NECTAR` and `Turret.POLLEN`.
+
 ## Gamepad 1
 
 | PlayStation | Xbox | Action |

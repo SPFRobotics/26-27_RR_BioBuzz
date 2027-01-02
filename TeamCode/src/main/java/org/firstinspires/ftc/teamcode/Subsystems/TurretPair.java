@@ -29,6 +29,23 @@ public final class TurretPair {
         pollen.update(robotPose);
     }
 
+    public void update(Pose robotPose, Turret.AimOffsets nectarOffsets, Turret.AimOffsets pollenOffsets) {
+        nectar.update(robotPose, nectarOffsets);
+        pollen.update(robotPose, pollenOffsets);
+    }
+
+    public void addAimTelemetry(Telemetry telemetry) {
+        addAimTelemetry(telemetry, "Nectar", nectar);
+        addAimTelemetry(telemetry, "Pollen", pollen);
+    }
+
+    private static void addAimTelemetry(Telemetry telemetry, String name, Turret turret) {
+        telemetry.addData(name + " angle (deg)", turret.getAngleDegrees());
+        telemetry.addData(name + " target (deg)", turret.getTargetAngleDegrees());
+        telemetry.addData(name + " error (deg)", turret.getErrorDegrees());
+        telemetry.addData(name + " distance (in)", turret.getDistanceToTarget());
+    }
+
     public void addTelemetry(Telemetry telemetry) {
         nectar.addTelemetry(telemetry);
         pollen.addTelemetry(telemetry);

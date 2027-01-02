@@ -16,19 +16,28 @@ import java.util.function.LongSupplier;
 /** Odometry-based hive aiming. Angles are robot-relative, positive counter-clockwise. */
 @Config
 public final class Turret {
-    public static final class Params {
+    /** Pivot relative to robot center, plus a counter-clockwise aiming correction. */
+    public static class AimOffsets {
+        public volatile double forwardOffsetInches;
+        public volatile double leftOffsetInches;
+        public volatile double aimTrimDegrees;
+
+        public void copyFrom(AimOffsets source) {
+            forwardOffsetInches = source.forwardOffsetInches;
+            leftOffsetInches = source.leftOffsetInches;
+            aimTrimDegrees = source.aimTrimDegrees;
+        }
+    }
+
+    public static final class Params extends AimOffsets {
         // Hidden from dashboard tuning.
         private final String name;
-        // Turret position relative to robot center.
-        public double forwardOffsetInches;
-        public double leftOffsetInches;
         // Raw Axon analog voltage when pointing at homeAngleDegrees.
         public double homeVoltage = 0.0;
         public double encoderMaxVoltage = ENCODER_MAX_VOLTAGE;
         // Reject encoder jumps that exceed the mechanism's possible rotation speed.
         public double encoderMaxRateDegPerSec = 0.0;
         public double homeAngleDegrees = 0.0;
-        public double aimTrimDegrees = 0.0;
         public boolean encoderReversed = false;
         // Positive power should turn both servos counter-clockwise.
         public boolean servo1Reversed = false;
@@ -40,7 +49,7 @@ public final class Turret {
         public double maxPower = 1.0;
         // Limits how fast servo power ramps up (power/sec) to prevent dual-MK2 startup inrush/backlash jitter; 0 disables.
         public double maxPowerAccelPerSec = 0.0;
-        public double toleranceDegrees = 2.0;
+        public double toleranceDegrees = 1.0;
         // Once correction starts, finish closer to target before releasing feedback.
         public double feedbackHysteresisDegrees = 0.0;
 
@@ -51,8 +60,8 @@ public final class Turret {
         }
     }
 
-    public static Params NECTAR = new Params("Nectar", -4.51, 4.45);
-    public static Params POLLEN = new Params("Pollen", -4.51, -4.25);
+    public static Params NECTAR = new Params("Nectar", -4.23, 4.25);
+    public static Params POLLEN = new Params("Pollen", -4.65, -4.25);
 
     static {
         NECTAR.kP = 0.0043;
@@ -60,7 +69,7 @@ public final class Turret {
         NECTAR.kS = 0.097;
         NECTAR.maxPower = 1.0;
         NECTAR.maxPowerAccelPerSec = 6.0;
-        NECTAR.homeVoltage = 2.667;
+        NECTAR.homeVoltage = 2.394;
         NECTAR.encoderMaxVoltage = 3.189;
         NECTAR.encoderReversed = false;
         NECTAR.servo1Reversed = false;
@@ -73,7 +82,7 @@ public final class Turret {
         POLLEN.kS = 0.090;
         POLLEN.maxPower = 1.0;
         POLLEN.maxPowerAccelPerSec = 6.0;
-        POLLEN.homeVoltage = 0.735;
+        POLLEN.homeVoltage = 1.8860000000000001;
         POLLEN.encoderMaxVoltage = 3.183;
         POLLEN.encoderReversed = false;
         POLLEN.servo1Reversed = false;
@@ -85,14 +94,24 @@ public final class Turret {
     public static final String NECTAR_ENCODER_PORT = "NectarServoE";
     public static final String POLLEN_ENCODER_PORT = "PollenServoE";
 
-    // Pedro field inches; hives pivot at y = 72.
-    public static double hiveOffsetInches = 12.75;
-    // Plan-view distance to the raised opening's area centroid, measured on the front
-    // face of the am-5866 goal rib in Field3d_20262027FTCFieldV1 (inches).
-    public static double cellAimOffsetInches = 16.45;
+    /** Field-frame hive cell position in Pedro inches. */
+    public static final class HivePosition {
+        public volatile double x;
+        public volatile double y;
+
+        public HivePosition(double x, double y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    // Pedro field inches (bottom = audience cell, top = far cell).
+    public static HivePosition RED_BOTTOM = new HivePosition(58.0, 54.85);
+    public static HivePosition RED_TOP = new HivePosition(58.0, 86.65);
+    public static HivePosition BLUE_BOTTOM = new HivePosition(83.5, 54.85);
+    public static HivePosition BLUE_TOP = new HivePosition(83.5, 86.65);
     public static double sideHysteresisInches = 3.0;
 
-    private static final double FIELD_CENTER = 72.0;
     private static final double HALF_TURN_HYSTERESIS_DEGREES = 5.0;
     private static final double DERIVATIVE_FILTER_SECONDS = 0.030;
     private static final double DEFAULT_ACCEL_STEP_SECONDS = 0.02;
@@ -213,9 +232,13 @@ public final class Turret {
 
     /** Call after odometry updates. Movement requires trackHive() or holdAngle(). */
     public void update(Pose robotPose) {
+        update(robotPose, params);
+    }
+
+    void update(Pose robotPose, AimOffsets offsets) {
         long now = clock.getAsLong();
         sampleAngleDegrees(now);
-        updateControl(robotPose, now);
+        updateControl(robotPose, now, offsets);
     }
 
     /** Sample before checking travel limits in bench OpModes. */
@@ -225,11 +248,11 @@ public final class Turret {
 
     /** Run control using the encoder sample already checked by the caller. */
     public void updateWithSampledAngle(Pose robotPose) {
-        updateControl(robotPose, clock.getAsLong());
+        updateControl(robotPose, clock.getAsLong(), params);
     }
 
-    private void updateControl(Pose robotPose, long now) {
-        aimAtHive(robotPose);
+    private void updateControl(Pose robotPose, long now, AimOffsets offsets) {
+        aimAtHive(robotPose, offsets);
 
         double target = mode == Mode.TRACK_HIVE ? hiveAimDegrees
                 : mode == Mode.HOLD_ANGLE ? holdDegrees : Double.NaN;
@@ -315,41 +338,93 @@ public final class Turret {
         return absRequested > maxMag ? Math.copySign(maxMag, requested) : requested;
     }
 
-    private void aimAtHive(Pose robot) {
+    private void aimAtHive(Pose robot, AimOffsets offsets) {
+        double forward = offsets.forwardOffsetInches;
+        double left = offsets.leftOffsetInches;
+        double trim = offsets.aimTrimDegrees;
         if (robot == null || !Double.isFinite(robot.x()) || !Double.isFinite(robot.y())
-                || !Double.isFinite(robot.heading())) {
+                || !Double.isFinite(robot.heading()) || !Double.isFinite(forward)
+                || !Double.isFinite(left) || !Double.isFinite(trim)) {
             hiveAimDegrees = Double.NaN;
             return;
         }
 
-        int previousHive = hiveSide;
-        int previousCell = cellSide;
+        int nextHiveSide;
         // Unknown alliance uses the robot's half of the field.
-        hiveSide = alliance == Alliance.RED ? -1
-                : alliance == Alliance.BLUE ? 1 : sideOf(robot.x(), hiveSide);
-        cellSide = raisedCell == null ? sideOf(robot.y(), cellSide)
-                : raisedCell == Cell.AUDIENCE ? -1 : 1;
+        if (alliance == Alliance.RED) {
+            nextHiveSide = -1;
+        } else if (alliance == Alliance.BLUE) {
+            nextHiveSide = 1;
+        } else {
+            if (RED_BOTTOM == null || RED_TOP == null || BLUE_BOTTOM == null || BLUE_TOP == null) {
+                hiveAimDegrees = Double.NaN;
+                return;
+            }
+            double hiveMidX = 0.25 * (RED_BOTTOM.x + RED_TOP.x + BLUE_BOTTOM.x + BLUE_TOP.x);
+            if (!Double.isFinite(hiveMidX)) {
+                hiveAimDegrees = Double.NaN;
+                return;
+            }
+            nextHiveSide = sideOf(robot.x(), hiveMidX, hiveSide);
+        }
+
+        HivePosition bottom = nextHiveSide < 0 ? RED_BOTTOM : BLUE_BOTTOM;
+        HivePosition top = nextHiveSide < 0 ? RED_TOP : BLUE_TOP;
+        int nextCellSide;
+        if (raisedCell == Cell.AUDIENCE) {
+            nextCellSide = -1;
+        } else if (raisedCell == Cell.FAR) {
+            nextCellSide = 1;
+        } else {
+            if (bottom == null || top == null) {
+                hiveAimDegrees = Double.NaN;
+                return;
+            }
+            double cellMidY = 0.5 * (bottom.y + top.y);
+            if (!Double.isFinite(cellMidY)) {
+                hiveAimDegrees = Double.NaN;
+                return;
+            }
+            nextCellSide = sideOf(robot.y(), cellMidY, cellSide);
+        }
+
+        HivePosition target = nextCellSide < 0 ? bottom : top;
+        if (target == null) {
+            hiveAimDegrees = Double.NaN;
+            return;
+        }
+        double nextX = target.x;
+        double nextY = target.y;
+        if (!Double.isFinite(nextX) || !Double.isFinite(nextY)) {
+            hiveAimDegrees = Double.NaN;
+            return;
+        }
+
         // Target switches must not count as motion.
-        if (hiveSide != previousHive || cellSide != previousCell) resetControlHistory();
-        targetX = FIELD_CENTER + hiveSide * hiveOffsetInches;
-        targetY = FIELD_CENTER + cellSide * cellAimOffsetInches;
+        if (nextHiveSide != hiveSide || nextCellSide != cellSide) resetControlHistory();
+        hiveSide = nextHiveSide;
+        cellSide = nextCellSide;
+        targetX = nextX;
+        targetY = nextY;
 
         double heading = robot.heading();
         double cos = Math.cos(heading);
         double sin = Math.sin(heading);
-        double turretX = robot.x() + params.forwardOffsetInches * cos - params.leftOffsetInches * sin;
-        double turretY = robot.y() + params.forwardOffsetInches * sin + params.leftOffsetInches * cos;
+        double turretX = robot.x() + forward * cos - left * sin;
+        double turretY = robot.y() + forward * sin + left * cos;
         double dx = targetX - turretX;
         double dy = targetY - turretY;
         distanceInches = Math.hypot(dx, dy);
         hiveAimDegrees = wrapDegrees(
-                Math.toDegrees(Math.atan2(dy, dx) - heading) + params.aimTrimDegrees);
+                Math.toDegrees(Math.atan2(dy, dx) - heading) + trim);
     }
 
-    private static int sideOf(double coordinate, int previous) {
-        if (previous == 0) return coordinate < FIELD_CENTER ? -1 : 1;
-        if (coordinate < FIELD_CENTER - sideHysteresisInches) return -1;
-        if (coordinate > FIELD_CENTER + sideHysteresisInches) return 1;
+    private static int sideOf(double coordinate, double center, int previous) {
+        double hysteresis = Double.isFinite(sideHysteresisInches) && sideHysteresisInches > 0.0
+                ? sideHysteresisInches : 0.0;
+        if (previous == 0) return coordinate < center ? -1 : 1;
+        if (coordinate < center - hysteresis) return -1;
+        if (coordinate > center + hysteresis) return 1;
         return previous;
     }
 

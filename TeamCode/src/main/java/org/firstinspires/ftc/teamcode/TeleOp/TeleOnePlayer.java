@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.TeleOp;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -37,6 +38,7 @@ public class TeleOnePlayer extends OpMode {
     private FlywheelPollen pollenWheel;
     private FlywheelNectar nectarWheel;
     private TurretPair turrets;
+    private TurretOffsetTuner offsetTuner;
     private OnePlayerControls controls;
     private Alliance driveAlliance;
     private boolean hasAutoPose;
@@ -44,6 +46,7 @@ public class TeleOnePlayer extends OpMode {
 
     @Override
     public void init() {
+        offsetTuner = new TurretOffsetTuner(FtcDashboard.getInstance());
         intake = new Intake(hardwareMap);
         pollenWheel = new FlywheelPollen(hardwareMap);
         nectarWheel = new FlywheelNectar(hardwareMap);
@@ -90,6 +93,7 @@ public class TeleOnePlayer extends OpMode {
             telemetry.addLine("Using (0, 0, 0). Hive aim needs an accurate field pose.");
         }
         telemetry.addLine("PLAY starts turret tracking. Gates closed, flywheels off.");
+        telemetry.addData("Dashboard / TurretOffsetTuner", TurretOffsetTuner.enabled ? "Enabled" : "Off");
         telemetry.addLine("Gamepad 1 | Left stick drive, right stick turn, LT precision");
         telemetry.addLine("Options resets drive heading when facing the driver station");
         turrets.addTelemetry(telemetry);
@@ -112,7 +116,7 @@ public class TeleOnePlayer extends OpMode {
         drive();
         if (controls.tracking) turrets.trackHive(controls.cell);
         else if (wasTracking) turrets.stop();
-        turrets.update(follower.pose());
+        offsetTuner.update(turrets, follower.pose(), controls.tracking, getRuntime(), telemetry);
 
         updateCollection();
         updateFlywheels();
@@ -202,6 +206,7 @@ public class TeleOnePlayer extends OpMode {
 
     @Override
     public void stop() {
+        TurretOffsetTuner.enabled = false;
         stopAll();
         if (matchBuzzers != null) matchBuzzers.stop();
         if (leds != null) leds.disableLeds();
